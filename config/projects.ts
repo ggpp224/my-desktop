@@ -35,7 +35,7 @@ export interface ProjectEntry {
 }
 
 // AI 生成 By Peng.Guo
-const PRETEST_BRANCH = 'test-260423';
+const PRETEST_BRANCH = 'test-260922';
 
 /** 项目列表：路径与 Jenkins/merge 均来自 .env 常量 */
 const PROJECT_ENTRIES: ProjectEntry[] = [
@@ -75,6 +75,10 @@ const PROJECT_ENTRIES: ProjectEntry[] = [
     path: process.env.PROJECT_PATH_CC_WEB_HKJ!,
   },
   {
+    codes: ['metapage'],
+    path: process.env.PROJECT_PATH_METAPAGE!,
+  },
+  {
     codes: ['scm'],
     path: process.env.PROJECT_PATH_SCM!,
     jenkins: { jobName: process.env.JENKINS_JOB_SCM!, defaultBranch: process.env.JENKINS_DEFAULT_BRANCH_PRETEST! },
@@ -105,22 +109,32 @@ const PROJECT_ENTRIES: ProjectEntry[] = [
     codes: ['mdf-ui'],
     path: process.env.PROJECT_PATH_MDF_UI!,
     devCmd: process.env.PROJECT_DEV_CMD_MDF_UI || 'yarn w',
-    jenkins: { jobName: process.env.JENKINS_JOB_MDF_UI!, defaultBranch: process.env.JENKINS_DEFAULT_BRANCH_NOVA! },
-    merge: { targetBranch: process.env.MERGE_TARGET_BRANCH_NOVA!, runRelease: false },
+    jenkins: { jobName: process.env.JENKINS_JOB_MDF_UI!, defaultBranch: process.env.JENKINS_DEFAULT_BRANCH_MDF! },
+    merge: { targetBranch: process.env.MERGE_TARGET_BRANCH_MDF!, runRelease: false },
+  },
+  {
+    codes: ['mdf'],
+    path: process.env.PROJECT_PATH_MDF!,
+    devCmd: process.env.PROJECT_DEV_CMD_MDF || 'yarn w',
+  },
+  {
+    codes: ['mdf-ui-web'],
+    path: process.env.PROJECT_PATH_MDF_UI_WEB!,
+    devCmd: process.env.PROJECT_DEV_CMD_MDF_UI_WEB || 'yarn w',
   },
   {
     codes: ['mdf-biz'],
     path: process.env.PROJECT_PATH_MDF_BIZ!,
     devCmd: process.env.PROJECT_DEV_CMD_MDF_BIZ || 'yarn w',
-    jenkins: { jobName: process.env.JENKINS_JOB_MDF_BIZ!, defaultBranch: process.env.JENKINS_DEFAULT_BRANCH_NOVA! },
-    merge: { targetBranch: process.env.MERGE_TARGET_BRANCH_NOVA!, runRelease: false },
+    jenkins: { jobName: process.env.JENKINS_JOB_MDF_BIZ!, defaultBranch: process.env.JENKINS_DEFAULT_BRANCH_MDF! },
+    merge: { targetBranch: process.env.MERGE_TARGET_BRANCH_MDF!, runRelease: false },
   },
   {
     codes: ['mdf-report'],
     path: process.env.PROJECT_PATH_MDF_REPORT!,
     devCmd: process.env.PROJECT_DEV_CMD_MDF_REPORT || 'pnpm run dev',
-    jenkins: { jobName: process.env.JENKINS_JOB_MDF_REPORT!, defaultBranch: process.env.JENKINS_DEFAULT_BRANCH_NOVA! },
-    merge: { targetBranch: process.env.MERGE_TARGET_BRANCH_NOVA!, runRelease: true },
+    jenkins: { jobName: process.env.JENKINS_JOB_MDF_REPORT!, defaultBranch: process.env.JENKINS_DEFAULT_BRANCH_MDF! },
+    merge: { targetBranch: process.env.MERGE_TARGET_BRANCH_MDF!, runRelease: true },
   },
   {
     codes: ['ai-import'],

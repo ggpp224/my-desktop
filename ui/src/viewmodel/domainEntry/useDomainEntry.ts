@@ -42,6 +42,8 @@ const DEFAULT_CONTEXT_ENVS: MfEnvId[] = [
 ];
 
 const DEFAULT_MF_SHORTCUTS: MfEnvId[] = ['local', ...DEFAULT_CONTEXT_ENVS];
+/** 打开 MF 联调时默认选中的业务环境 */
+const DEFAULT_CONTEXT_ENV: MfEnvId = 'test';
 const MF_CDN_HOST = 'https://cloud.static.chanjet.com';
 const AUTO_SAVE_MS = 280;
 
@@ -71,6 +73,12 @@ function buildLocalUrl(port: number): string {
 
 function buildContextCdnUrl(binding: IMfLocalBinding, contextEnv: MfEnvId): string {
   const env = contextEnv === 'local' ? 'inte' : contextEnv;
+  if (!binding.cdnTemplate && binding.observedUrl) {
+    return binding.observedUrl.replace(
+      /\/(test|pre-test|inte|inte2|prod|prod2|moni|moni2|hotfix|dev|test2|f\d+)\//i,
+      `/${env}/`
+    );
+  }
   const path = binding.cdnTemplate.replace(/\$env/g, env).replace(/^\/+|\/+$/g, '');
   return `${MF_CDN_HOST}/${path}/remoteEntry.js`;
 }
@@ -105,8 +113,8 @@ export function useDomainEntry(apiBase: string, addLog: (line: string) => void) 
   const [mfShortcuts, setMfShortcuts] = useState<MfEnvId[]>(DEFAULT_MF_SHORTCUTS);
   const [enabledContexts, setEnabledContexts] = useState<string[]>([]);
   const [bindings, setBindings] = useState<IMfLocalBinding[]>([]);
-  const [contextEnv, setContextEnv] = useState<MfEnvId>('inte');
-  const [draft, setDraft] = useState<IContextDomainEntryProfile>(() => emptyProfile('inte'));
+  const [contextEnv, setContextEnv] = useState<MfEnvId>(DEFAULT_CONTEXT_ENV);
+  const [draft, setDraft] = useState<IContextDomainEntryProfile>(() => emptyProfile(DEFAULT_CONTEXT_ENV));
   const [overrides, setOverrides] = useState<IDomainEntryOverride[]>([]);
   const [persisting, setPersisting] = useState(false);
   const [bridgeHint, setBridgeHint] = useState('检查桥接中…');
@@ -184,7 +192,7 @@ export function useDomainEntry(apiBase: string, addLog: (line: string) => void) 
         const [profileRes, storeRes, bindingsRes] = await Promise.all([
           fetchDomainEntryProfile(apiBase, ctx),
           fetchDomainEntryStore(apiBase),
-          fetchDomainEntryBindings(apiBase),
+          fetchDomainEntryBindings(apiBase, ctx),
         ]);
         if (!profileRes.success || !profileRes.profile) {
           throw new Error(profileRes.error || '读取 profile 失败');
@@ -221,15 +229,24 @@ export function useDomainEntry(apiBase: string, addLog: (line: string) => void) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiBase]);
 
-  // 桌面侧轮询桥接心跳（不是业务页轮询）：用于提示未安装/未启用
+  // 桌面侧轮询桥接心跳，并在页面注册表变化时补上新 domain 行
   useEffect(() => {
     if (!apiBase) return;
     let cancelled = false;
     const check = async () => {
-      const st = await fetchBridgeStatus(apiBase, contextEnvRef.current || contextEnv);
+      const ctx = contextEnvRef.current || contextEnv;
+      const st = await fetchBridgeStatus(apiBase, ctx);
       if (cancelled) return;
       setBridgeConnected(Boolean(st.connected));
       setBridgeHint(st.hint || st.error || (st.connected ? '桥接已连接' : '桥接未连接'));
+      const bindingsRes = await fetchDomainEntryBindings(apiBase, ctx);
+      if (cancelled || !bindingsRes.success) return;
+      const next = bindingsRes.bindings || [];
+      setBindings((prev) => {
+        const prevKey = prev.map((b) => b.mfDomain).join('\n');
+        const nextKey = next.map((b) => b.mfDomain).join('\n');
+        return prevKey === nextKey ? prev : next;
+      });
     };
     void check();
     const id = window.setInterval(() => void check(), 3000);
@@ -385,7 +402,7 @@ export function useDomainEntry(apiBase: string, addLog: (line: string) => void) 
       if (!st.connected) {
         setFeedback({
           ok: false,
-          message: `桥接未连接，无法刷新业务页 RemoteEntry。请安装桥接 v1.8.10+ 并硬刷业务页`,
+          message: `桥接未连接，无法刷新业务页 RemoteEntry。请安装桥接 v1.8.11+ 并硬刷业务页`,
         });
         return;
       }

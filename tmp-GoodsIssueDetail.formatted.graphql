@@ -1,0 +1,1018 @@
+{
+  GoodsIssueDetail(
+    maxResult: 100
+    firstResult: 0
+    sortBy: [
+      { fieldName: "masterVoucherId.code", order: "Ascending" }
+      { fieldName: "masterVoucherId.bizDate", order: "Descending" }
+      { fieldName: "sequenceNum", order: "Ascending" }
+    ]
+    enableAuth: true
+    criteriaStr: "masterVoucherId.bizDate >= STR_TO_DATE(:V0, '%Y/%m/%d %H:%i:%s') AND masterVoucherId.bizDate <= STR_TO_DATE(:V1, '%Y/%m/%d %H:%i:%s')"
+    bindVars: [
+      { name: "V0", value: "2025/11/10 00:00:00" }
+      { name: "V1", value: "2026/11/10 23:59:59" }
+    ]
+  ) {
+    id
+    versionNo
+    lossAuxQty
+    rowNo
+    transQty
+    lossTransQty
+    lossBaseQty
+    lossTrans2Qty
+    netAmountWithoutTax
+    inventoryLotNo
+    inventoryLotCreationDate
+    inventoryLotExpirationDate
+    kitQuotaQty
+    childRequiredQty
+    scrapPct
+    apportionPct
+    isFreeGift
+    isNotUseRebate
+    rebateAmountWithTax
+    availQty
+    availQtyHierarchyPkgText
+    onHandQty
+    onHandQtyHierarchyPkgText
+    costPrice
+    costAmount
+    inventoryLotId
+    netPriceWithTax
+    netAmountWithTax
+    isSettleInvoice
+    isKeyChild
+    customized1670310011067
+    customized1709862146357
+    customized1709862161939
+    customized1731550851370
+    isGWPBuyGift
+    boName {
+      value
+    }
+    masterVoucherId {
+      id
+      code
+      bizDate
+      isOffsetReturn
+      exchangeRate
+      expectedDeliveryDate
+      hierarchyPkgQtysText
+      vLastPaymentVoucherDate
+      submittedDate
+      totalIntegral
+      customized1705028802284
+      customized1709862103887
+      customized1709862120413
+      customized1731047302236
+      customized1779178739555
+      customized1780304733848
+      customized1666850715850 {
+        primaryImage
+        code
+        productBarcode
+        isMultiUomEnabled
+        name
+        aliasName
+        multiUoms
+        baseUomBarcode
+        auxUomBarcode
+        auxUomConversionRate
+        baseUomRetailPrice
+        lotCtrlEnabled
+        lotExpCtrlEnabled
+        shelfLife
+        isSerialNumber
+        madeIn
+        taxRate
+        taxCategoryCode
+        primaryVendName
+        refCostPrice
+        lastPurchasePrice
+        lastSalePrice
+        avgCostPrice
+        minQuantity
+        maxQuantity
+        safeQuantity
+        createdStamp
+        lastUpdatedStamp
+        id
+        isMultiSpecEnabled
+        productWeight
+        packageShelfLife
+        snContainQty
+        specNo
+        productVolume
+        isPurchasable
+        warehouseWarningLineEnabled
+        productSpecWarningLineEnabled
+        primaryVendId {
+          id
+          partyName
+        }
+        productFeatureTypeAppl {
+          id
+          productFeatureTypeName
+        }
+        valuationMethodEnum {
+          value
+          label
+        }
+        baseUomId {
+          id
+          uomName
+        }
+        auxUomId {
+          id
+          uomName
+        }
+        purchaseUomId {
+          id
+          uomName
+        }
+        salesUomId {
+          id
+          uomName
+        }
+        inventoryUomId {
+          id
+          uomName
+        }
+        reportUomId {
+          id
+          uomName
+        }
+        shelfLifeUomEnum {
+          value
+          label
+        }
+        createdUserId {
+          id
+          name
+        }
+        lastUpdatedUserId {
+          id
+          name
+        }
+        barcodeScenarioId {
+          id
+          name
+        }
+        snBarcodeScenarioId {
+          id
+          name
+        }
+        mpUomId {
+          id
+          uomName
+        }
+        productUomGroup {
+          id
+        }
+        qmSamplingMethodId {
+          id
+          name
+        }
+      }
+      bizTypeId {
+        id
+        name
+      }
+      soldToCustId {
+        id
+        partyName
+        partyRoleTypeId
+        partyRoleTypeName
+        code
+        partyShortName
+        isIndividualCust
+        defaultDiscount
+        isPurIncludingTax
+        description
+        vPrimaryContactFullAddress
+        primaryContactTelephone
+        primaryContactFax
+        primaryContactEmail
+        primaryContactQq
+        address1
+        primaryContactWechat
+        legalRepresentative
+        openingBank
+        bankAccountNo
+        taxNo
+        arApAmount
+        createdStamp
+        lastUpdatedStamp
+        fixedDays
+        customized1718075559268
+        primaryPartyCategoryId {
+          id
+          name
+        }
+        adminByDepartmentId {
+          id
+          name
+        }
+        adminByEmployeeId {
+          id
+          name
+        }
+        billtoCustVendorId {
+          id
+          partyName
+        }
+        pricingMethodEnum {
+          value
+          label
+        }
+        pricingLevelEnum {
+          value
+          label
+        }
+        tenantFavoriteCurrencyId {
+          id
+          name
+          code
+          symbol
+          exchangeRatePrecision
+          baseCurrencyFlag
+          exchangeConvertMethodEnum {
+            value
+            label
+          }
+          exchangeSettingMethodEnum {
+            value
+            label
+          }
+          statusEnum {
+            value
+            label
+          }
+        }
+        primaryContactId {
+          id
+          contactName
+        }
+        paymentTermsEnum {
+          value
+          label
+        }
+        custLevelEnum {
+          value
+          label
+        }
+        createdUserId {
+          id
+          name
+        }
+        lastUpdatedUserId {
+          id
+          name
+        }
+        srcWebsiteEnum {
+          value
+          label
+        }
+      }
+      warehouseId {
+        code
+        comments
+        wareLocationEnabled
+        warehouseCategoryId {
+          id
+          name
+        }
+        statusEnum {
+          value
+          label
+        }
+        warehouseTypeEnum {
+          value
+          label
+        }
+      }
+      departmentId {
+        code
+        name
+        description
+        parentId {
+          id
+          name
+        }
+      }
+      bizEmployeeId {
+        empCode
+        name
+        position
+        mobile
+        email
+        vAccountList
+        departmentId {
+          id
+          name
+        }
+      }
+      currencyId {
+        id
+        name
+        code
+        symbol
+        exchangeRatePrecision
+        baseCurrencyFlag
+        exchangeConvertMethodEnum {
+          value
+          label
+        }
+        exchangeSettingMethodEnum {
+          value
+          label
+        }
+        statusEnum {
+          value
+          label
+        }
+      }
+      projectId {
+        code
+        name
+        isBeginning
+        comments
+        customized1724899791358
+        phaseList {
+          name
+          vExceptionInfo
+          sequenceNum
+          vPlanFromDateOverdue
+          vPlanThruDateOverdue
+          vSequenceNum
+          id
+        }
+        projectCategoryId {
+          id
+          name
+        }
+      }
+      acctgTransList {
+        acctgTransId {
+          acctgTransCategoryName
+          code
+          id
+        }
+      }
+      billToCustId {
+        partyRoleTypeName
+        id
+        code
+        partyName
+        partyShortName
+        isIndividualCust
+        defaultDiscount
+        isPurIncludingTax
+        description
+        vPrimaryContactFullAddress
+        primaryContactTelephone
+        primaryContactFax
+        primaryContactEmail
+        primaryContactQq
+        primaryContactWechat
+        legalRepresentative
+        openingBank
+        bankAccountNo
+        taxNo
+        arApAmount
+        createdStamp
+        lastUpdatedStamp
+        vCreditBalanceAmount
+        fixedDays
+        customized1718075559268
+        primaryPartyCategoryId {
+          id
+          name
+        }
+        adminByDepartmentId {
+          id
+          name
+        }
+        adminByEmployeeId {
+          id
+          name
+        }
+        billtoCustVendorId {
+          id
+          partyName
+        }
+        pricingMethodEnum {
+          value
+          label
+        }
+        pricingLevelEnum {
+          value
+          label
+        }
+        tenantFavoriteCurrencyId {
+          id
+          name
+          code
+          symbol
+          exchangeRatePrecision
+          baseCurrencyFlag
+          exchangeConvertMethodEnum {
+            value
+            label
+          }
+          exchangeSettingMethodEnum {
+            value
+            label
+          }
+          statusEnum {
+            value
+            label
+          }
+        }
+        primaryContactId {
+          id
+          contactName
+        }
+        paymentTermsEnum {
+          value
+          label
+        }
+        custLevelEnum {
+          value
+          label
+        }
+        srcWebsiteEnum {
+          value
+          label
+        }
+        createdUserId {
+          id
+          name
+        }
+        lastUpdatedUserId {
+          id
+          name
+        }
+      }
+      srcSalesOrderId {
+        id
+        code
+      }
+      contractId {
+        name
+      }
+      primaryVendId {
+        partyRoleTypeId
+        partyRoleTypeName
+        id
+        code
+        partyName
+        partyShortName
+        isIndividualCust
+        defaultDiscount
+        isPurIncludingTax
+        description
+        vPrimaryContactFullAddress
+        primaryContactTelephone
+        primaryContactFax
+        primaryContactEmail
+        primaryContactQq
+        primaryContactWechat
+        legalRepresentative
+        openingBank
+        bankAccountNo
+        taxNo
+        arApAmount
+        createdStamp
+        lastUpdatedStamp
+        fixedDays
+        customized1718075559268
+        primaryPartyCategoryId {
+          id
+          name
+        }
+        adminByDepartmentId {
+          id
+          name
+        }
+        adminByEmployeeId {
+          id
+          name
+        }
+        billtoCustVendorId {
+          id
+          partyName
+        }
+        pricingMethodEnum {
+          value
+          label
+        }
+        pricingLevelEnum {
+          value
+          label
+        }
+        tenantFavoriteCurrencyId {
+          id
+          name
+          code
+          symbol
+          exchangeRatePrecision
+          baseCurrencyFlag
+          exchangeConvertMethodEnum {
+            value
+            label
+          }
+          exchangeSettingMethodEnum {
+            value
+            label
+          }
+          statusEnum {
+            value
+            label
+          }
+        }
+        primaryContactId {
+          id
+          contactName
+        }
+        paymentTermsEnum {
+          value
+          label
+        }
+        custLevelEnum {
+          value
+          label
+        }
+        createdUserId {
+          id
+          name
+        }
+        lastUpdatedUserId {
+          id
+          name
+        }
+        srcWebsiteEnum {
+          value
+          label
+        }
+      }
+      createdUserId {
+        id
+        name
+      }
+      approvedUserId {
+        id
+        name
+      }
+      stockOutByUserId {
+        id
+        name
+      }
+      voucherStatusEnum {
+        value
+        label
+      }
+      arPaymentStatus {
+        value
+        label
+      }
+      stockOutStatus {
+        value
+        label
+      }
+      processTypeEnum {
+        value
+        label
+      }
+      approvedStatusEnum {
+        value
+        label
+      }
+      submittedUserId {
+        id
+        name
+      }
+      approvingTodoList {
+        approvedUserId {
+          id
+          name
+        }
+      }
+      meMemberId {
+        id
+        name
+      }
+      assistDeliveryStaffId {
+        empCode
+        name
+        position
+        mobile
+        email
+        vAccountList
+        departmentId {
+          id
+          name
+        }
+      }
+      customized1760511379667 {
+        attachmentTypeId
+        extendData
+        originalUrl
+        createdStamp
+      }
+      redBlueFlagEnum {
+        value
+      }
+      srcWebsiteEnum {
+        value
+      }
+      paymentMethodEnum {
+        value
+      }
+    }
+    wareLocationDetailList {
+      wareLocationId {
+        id
+        name
+      }
+    }
+    projectId {
+      id
+      name
+      code
+      isBeginning
+      comments
+      customized1724899791358
+      phaseList {
+        name
+        vExceptionInfo
+        sequenceNum
+        vPlanFromDateOverdue
+        vPlanThruDateOverdue
+        vSequenceNum
+        id
+      }
+      projectCategoryId {
+        id
+        name
+      }
+    }
+    warehouseId {
+      code
+      comments
+      wareLocationEnabled
+      warehouseCategoryId {
+        id
+        name
+      }
+      statusEnum {
+        value
+        label
+      }
+      warehouseTypeEnum {
+        value
+        label
+      }
+    }
+    cooperativeProductMapId {
+      id
+      externalProductName
+    }
+    productId {
+      id
+      name
+      primaryImage
+      code
+      productBarcode
+      isMultiUomEnabled
+      specNo
+      aliasName
+      multiUoms
+      baseUomBarcode
+      auxUomBarcode
+      auxUomConversionRate
+      baseUomRetailPrice
+      lotCtrlEnabled
+      lotExpCtrlEnabled
+      shelfLife
+      isSerialNumber
+      madeIn
+      taxRate
+      taxCategoryCode
+      primaryVendName
+      refCostPrice
+      lastPurchasePrice
+      lastSalePrice
+      avgCostPrice
+      minQuantity
+      maxQuantity
+      safeQuantity
+      createdStamp
+      lastUpdatedStamp
+      isMultiSpecEnabled
+      productWeight
+      packageShelfLife
+      snContainQty
+      productVolume
+      isPurchasable
+      warehouseWarningLineEnabled
+      productSpecWarningLineEnabled
+      customized1705282505155
+      customized1725874659082
+      primaryVendId {
+        id
+        partyName
+      }
+      mpUomId {
+        id
+        uomName
+      }
+      productFeatureTypeAppl {
+        id
+        productFeatureTypeName
+        isInvolvedInPricing
+        productFeatureTypeId {
+          name
+          id
+          sysSequenceNum
+        }
+      }
+      valuationMethodEnum {
+        value
+        label
+      }
+      baseUomId {
+        id
+        uomName
+      }
+      auxUomId {
+        id
+        uomName
+      }
+      purchaseUomId {
+        id
+        uomName
+      }
+      salesUomId {
+        id
+        uomName
+      }
+      inventoryUomId {
+        id
+        uomName
+      }
+      reportUomId {
+        id
+        uomName
+      }
+      shelfLifeUomEnum {
+        value
+        label
+      }
+      createdUserId {
+        id
+        name
+      }
+      lastUpdatedUserId {
+        id
+        name
+      }
+      barcodeScenarioId {
+        id
+        name
+      }
+      snBarcodeScenarioId {
+        id
+        name
+      }
+      productUomGroup {
+        id
+      }
+      qmSamplingMethodId {
+        id
+        name
+      }
+    }
+    kitTypeEnum {
+      value
+      label
+    }
+    belongKitProductId {
+      id
+      name
+    }
+    bomId {
+      id
+      bomVersionNo
+    }
+    productSpecId {
+      id
+      specName
+      primaryImage
+      specBarcode
+      pre1ProductFeatureId {
+        id
+        name
+      }
+      pre2ProductFeatureId {
+        id
+        name
+      }
+      pre4ProductFeatureId {
+        id
+        name
+      }
+      pre3ProductFeatureId {
+        id
+        name
+      }
+    }
+    transUomId {
+      id
+      uomName
+    }
+    baseUomId {
+      id
+      uomName
+    }
+    trans2UomId {
+      id
+      uomName
+    }
+    serialNoDetailList {
+      serialNo
+      productSerialNoId {
+        id
+        serialNo
+      }
+    }
+    primaryVendId {
+      id
+      partyName
+      partyRoleTypeId
+      partyRoleTypeName
+      code
+      partyShortName
+      isIndividualCust
+      defaultDiscount
+      isPurIncludingTax
+      description
+      vPrimaryContactFullAddress
+      primaryContactTelephone
+      primaryContactFax
+      primaryContactEmail
+      primaryContactQq
+      primaryContactWechat
+      legalRepresentative
+      openingBank
+      bankAccountNo
+      taxNo
+      arApAmount
+      createdStamp
+      lastUpdatedStamp
+      fixedDays
+      customized1718075559268
+      primaryPartyCategoryId {
+        id
+        name
+      }
+      adminByDepartmentId {
+        id
+        name
+      }
+      adminByEmployeeId {
+        id
+        name
+      }
+      billtoCustVendorId {
+        id
+        partyName
+      }
+      pricingMethodEnum {
+        value
+        label
+      }
+      pricingLevelEnum {
+        value
+        label
+      }
+      tenantFavoriteCurrencyId {
+        id
+        name
+        code
+        symbol
+        exchangeRatePrecision
+        baseCurrencyFlag
+        exchangeConvertMethodEnum {
+          value
+          label
+        }
+        exchangeSettingMethodEnum {
+          value
+          label
+        }
+        statusEnum {
+          value
+          label
+        }
+      }
+      primaryContactId {
+        id
+        contactName
+      }
+      paymentTermsEnum {
+        value
+        label
+      }
+      custLevelEnum {
+        value
+        label
+      }
+      createdUserId {
+        id
+        name
+      }
+      lastUpdatedUserId {
+        id
+        name
+      }
+      srcWebsiteEnum {
+        value
+        label
+      }
+    }
+    srcSalesOrderId {
+      id
+      code
+    }
+    contractId {
+      name
+    }
+    rebateTypeEnum {
+      value
+      label
+    }
+    lastUpdatedUserId {
+      id
+      name
+    }
+    createdUserId {
+      id
+      name
+    }
+    kitStructureEnum {
+      value
+      label
+    }
+    priceObjectEnum {
+      value
+      label
+    }
+    deliveryControlEnum {
+      value
+      label
+    }
+    customized1731046825644 {
+      value
+      label
+    }
+    customized1776906572692 {
+      attachmentTypeId
+      extendData
+      originalUrl
+      createdStamp
+      id
+    }
+  }
+  Count: Count(
+    boName: "GoodsIssueDetail"
+    criteriaStr: "masterVoucherId.bizDate >= STR_TO_DATE(:V0, '%Y/%m/%d %H:%i:%s') AND masterVoucherId.bizDate <= STR_TO_DATE(:V1, '%Y/%m/%d %H:%i:%s')"
+    bindVars: [
+      { name: "V0", value: "2025/11/10 00:00:00" }
+      { name: "V1", value: "2026/11/10 23:59:59" }
+    ]
+    enableAuth: true
+  )
+  aggregate: AggrOneGoodsIssueDetail(
+    criteriaStr: "masterVoucherId.bizDate >= STR_TO_DATE(:V0, '%Y/%m/%d %H:%i:%s') AND masterVoucherId.bizDate <= STR_TO_DATE(:V1, '%Y/%m/%d %H:%i:%s')"
+    bindVars: [
+      { name: "V0", value: "2025/11/10 00:00:00" }
+      { name: "V1", value: "2026/11/10 23:59:59" }
+    ]
+  ) {
+    masterVoucherId_totalIntegral: aggrField(
+      fieldName: "masterVoucherId.totalIntegral"
+      aggr: SUM
+      expr: "SUM({0})"
+    )
+    lossAuxQty
+    transQty
+    lossTransQty
+    lossBaseQty
+    netAmountWithoutTax
+    rebateAmountWithTax
+    netAmountWithTax
+  }
+}

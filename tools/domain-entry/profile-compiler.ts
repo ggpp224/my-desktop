@@ -84,6 +84,17 @@ export function buildCdnRemoteEntryUrl(
   return `${cdnHost.replace(/\/$/, '')}/${path}/remoteEntry.js`;
 }
 
+/** follow / CDN 展示：有模板走模板；否则用页面观测 URL 并替换环境段 */
+export function followRemoteEntryUrl(
+  binding: IMfLocalBinding,
+  env: string,
+  cdnHost: string = MF_CDN_HOST
+): string {
+  if (binding.cdnTemplate) return buildCdnRemoteEntryUrl(binding, env, cdnHost);
+  if (binding.observedUrl) return rewriteEnvInUrl(binding.observedUrl, env);
+  return '';
+}
+
 export function buildLocalRemoteEntryUrl(port: number): string {
   if (!Number.isFinite(port) || port <= 0) {
     throw new Error(`非法本地端口: ${port}`);
@@ -197,7 +208,9 @@ export function resolveDomainSourceUrl(
     if (!env || env === 'local') {
       throw new Error(`${domain}: CDN 来源需指定非 local 环境`);
     }
-    return assertSafeRemoteEntryUrl(buildCdnRemoteEntryUrl(binding, env, cdnHost));
+    const url = followRemoteEntryUrl(binding, env, cdnHost);
+    if (!url) throw new Error(`${domain}: 缺少 CDN 模板`);
+    return assertSafeRemoteEntryUrl(url);
   }
 
   if (kind === 'url') {

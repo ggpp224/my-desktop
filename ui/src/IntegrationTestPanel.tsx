@@ -276,6 +276,117 @@ export function IntegrationTestPanel({ apiBase, addLog, themeTokens }: Integrati
       )}
 
       <div style={rowStyle}>
+        <span style={labelStyle}>账号</span>
+        <select
+          value={vm.activeAccountId}
+          disabled={vm.accountBusy || vm.accounts.length === 0}
+          title={
+            vm.currentIdentity?.testUser
+              ? `${vm.currentIdentity.testUser} · ${vm.currentIdentity.domainName}/${vm.currentIdentity.bookCode}`
+              : '选择账号写回当前执行环境的 env'
+          }
+          onChange={(e) => void vm.applyAccount(e.target.value)}
+          style={{
+            minWidth: 280,
+            maxWidth: 520,
+            height: 28,
+            padding: '0 8px',
+            borderRadius: 6,
+            border: `1px solid ${themeTokens.inputBorder}`,
+            background: themeTokens.inputBackground,
+            color: themeTokens.textPrimary,
+            fontSize: 12,
+          }}
+        >
+          {vm.accounts.length === 0 && <option value="">（暂无账号，请粘贴添加）</option>}
+          {!vm.activeAccountId && vm.accounts.length > 0 && (
+            <option value="">（未匹配当前 env，请选择）</option>
+          )}
+          {vm.accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+        {vm.activeAccountId && (
+          <button
+            type="button"
+            title="从列表删除当前选中账号"
+            disabled={vm.accountBusy}
+            onClick={() => void vm.removeAccount(vm.activeAccountId)}
+            style={{
+              border: 'none',
+              background: 'transparent',
+              color: themeTokens.textSecondary,
+              cursor: 'pointer',
+              fontSize: 14,
+              padding: '0 4px',
+              lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+        )}
+        <Button
+          themeTokens={themeTokens}
+          variant={vm.pasteOpen ? 'solid' : 'soft'}
+          size="sm"
+          onClick={() => vm.setPasteOpen(!vm.pasteOpen)}
+        >
+          粘贴添加
+        </Button>
+      </div>
+      {vm.pasteOpen && (
+        <div style={{ marginBottom: 12 }}>
+          <textarea
+            value={vm.pasteText}
+            onChange={(e) => vm.setPasteText(e.target.value)}
+            placeholder="粘贴调试助手导出文本（账号 + 当前页面 / H5 URL；可含密码。不含密码则按无密免登写回）"
+            rows={6}
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '8px 10px',
+              borderRadius: 6,
+              border: `1px solid ${themeTokens.inputBorder}`,
+              background: themeTokens.inputBackground,
+              color: themeTokens.textPrimary,
+              fontSize: 12,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              resize: 'vertical',
+            }}
+          />
+          <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
+            <Button
+              themeTokens={themeTokens}
+              variant="solid"
+              size="sm"
+              loading={vm.accountBusy}
+              disabled={!vm.pasteText.trim()}
+              onClick={() => void vm.submitPasteAccount()}
+            >
+              解析并加入列表
+            </Button>
+            <span style={{ fontSize: 12, color: themeTokens.textSecondary }}>
+              下拉选择账号后写入当前执行环境的 env 文件（不自动切换环境）
+            </span>
+          </div>
+        </div>
+      )}
+      {vm.accountFeedback && (
+        <p
+          style={{
+            margin: '-4px 0 12px',
+            fontSize: 12,
+            wordBreak: 'break-all',
+            color: vm.accountFeedback.ok ? themeTokens.statusSuccess : themeTokens.statusError,
+          }}
+        >
+          {vm.accountFeedback.message}
+        </p>
+      )}
+
+      <div style={rowStyle}>
         <span style={labelStyle}>用例</span>
         <input
           type="search"

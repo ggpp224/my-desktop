@@ -1,13 +1,101 @@
 /* AI 生成 By Peng.Guo */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { marked } from 'marked';
 import hljs from 'highlight.js';
 
 const require = createRequire(import.meta.url);
+
+/** 本地图片扩展名 → MIME（用于嵌入 PDF 预览 HTML） */
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+  '.avif': 'image/avif',
+};
+
+function isNonLocalImageHref(href: string): boolean {
+  return /^(https?:|data:|blob:|mailto:|#)/i.test(href.trim());
+}
+
+function decodeHrefPath(href: string): string {
+  try {
+    return decodeURIComponent(href);
+  } catch {
+    return href;
+  }
+}
+
+/**
+ * 将 Markdown 中的本地图片 href 解析为绝对路径。
+ * 相对路径相对 `baseDir`（通常为 .md 所在目录）；远程 / data URI 返回 null。
+ */
+export function resolveLocalImagePath(href: string, baseDir: string): string | null {
+  const trimmed = (href ?? '').trim();
+  if (!trimmed || isNonLocalImageHref(trimmed)) return null;
+
+  if (/^file:/i.test(trimmed)) {
+    try {
+      return path.normalize(fileURLToPath(trimmed));
+    } catch {
+      return null;
+    }
+  }
+
+  const decoded = decodeHrefPath(trimmed);
+  if (path.isAbsolute(decoded)) return path.normalize(decoded);
+  return path.normalize(path.resolve(baseDir, decoded));
+}
+
+/** 将本地图片读入为 data URI；找不到文件或不支持时返回原 href */
+export function embedLocalImageAsDataUri(href: string, baseDir: string): string {
+  const trimmed = (href ?? '').trim();
+  if (!trimmed) return trimmed;
+  if (isNonLocalImageHref(trimmed)) return trimmed;
+
+  const filePath = resolveLocalImagePath(trimmed, baseDir);
+  if (!filePath || !existsSync(filePath)) return trimmed;
+
+  const ext = path.extname(filePath).toLowerCase();
+  const mime = IMAGE_MIME_BY_EXT[ext];
+  if (!mime) return pathToFileURL(filePath).href;
+
+  try {
+    const buf = readFileSync(filePath);
+    return `data:${mime};base64,${buf.toString('base64')}`;
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * 将 HTML 中本地 `<img src>` 改为 data URI。
+ * PDF 预览写在临时目录，相对路径必须相对 .md 所在目录解析，否则图片丢失。
+ */
+export function rewriteLocalImageSrcsInHtml(html: string, baseDir: string): string {
+  if (!baseDir) return html;
+  return html.replace(
+    /(<img\b[^>]*?\bsrc\s*=\s*)(["'])([^"']*)\2/gi,
+    (_match, prefix: string, quote: string, src: string) => {
+      const embedded = embedLocalImageAsDataUri(src, baseDir);
+      // data URI 无引号；其余路径仍做属性转义
+      const safe =
+        embedded.startsWith('data:') || embedded.startsWith('file:')
+          ? embedded
+          : escapeHtml(embedded);
+      return `${prefix}${quote}${safe}${quote}`;
+    }
+  );
+}
 
 const GITHUB_MD_CSS = readFileSync(
   require.resolve('github-markdown-css/github-markdown.css'),
@@ -180,8 +268,14 @@ export async function readMarkdownFromFile(filePath: string): Promise<string> {
 }
 
 /** 将 Markdown 转为带 GitLab/GitHub 表格样式的完整 HTML 文档 */
-export function buildGitlabStyleHtmlDocument(markdown: string, title?: string): string {
-  const bodyHtml = marked.parse(markdown) as string;
+export function buildGitlabStyleHtmlDocument(
+  markdown: string,
+  title?: string,
+  options?: { baseDir?: string }
+): string {
+  const rawBody = marked.parse(markdown) as string;
+  const baseDir = (options?.baseDir ?? '').trim();
+  const bodyHtml = baseDir ? rewriteLocalImageSrcsInHtml(rawBody, baseDir) : rawBody;
   const safeTitle = (title ?? 'Markdown').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -204,9 +298,10 @@ export async function buildHtmlDocumentFromMdFile(
   mdFilePath: string,
   fallbackDir?: string
 ): Promise<{ html: string; pdfPath: string; hasMermaid: boolean }> {
-  const md = await readMarkdownFromFile(mdFilePath);
-  const title = path.basename(mdFilePath, path.extname(mdFilePath));
-  const html = buildGitlabStyleHtmlDocument(md, title);
-  const pdfPath = resolvePdfOutputPath(mdFilePath, fallbackDir);
+  const normalized = path.resolve(mdFilePath);
+  const md = await readMarkdownFromFile(normalized);
+  const title = path.basename(normalized, path.extname(normalized));
+  const html = buildGitlabStyleHtmlDocument(md, title, { baseDir: path.dirname(normalized) });
+  const pdfPath = resolvePdfOutputPath(normalized, fallbackDir);
   return { html, pdfPath, hasMermaid: markdownContainsMermaid(md) };
 }

@@ -12,8 +12,9 @@
 - **工作流能力**：支持完整工作流执行、单步执行、内嵌终端会话（可新增/关闭子终端并轮询输出）。
 - **开发工具能力**：Shell 执行、浏览器打开、Jenkins 触发部署与状态查询、项目在 IDE 中打开/关闭。
 - **知识库能力**：支持私人知识库目录导入、索引重建、来源文档打开与文档内相对链接跳转。
-- **协同能力**：Jira 固定查询（我的 bug / 线上 bug / 本周完成 / 本周经我手 bug）、Wiki 周报定位/抓取、周报自动编写、组内总结生成。
+- **协同能力**：Jira 固定查询（我的 bug / 线上 bug / 本周完成 / 本周经我手 bug）、Wiki 周报定位/抓取/创建下周页、周报自动编写、组内总结生成。
 - **工程辅助能力**：Cursor 用量查询与 Cookie 自动同步；命令历史持久化（`runtime/command-history.json`）；主题持久化。
+- **MF 联调 / Domain Entry**：顶部常驻「MF 联调」页签管理微前端 remoteEntry 覆盖（`local`/`inte` 等）；配合 `bridges/ccweb-desktop-bridge.user.js` 写入业务页 localStorage。
 - **技术趋势能力**：聚合 GitHub Trending、Hacker News、Reddit 多源抓取，经关键词过滤与 LLM 分析生成日/月/半年度 Markdown 报告；支持 SSE 流式刷新与本地缓存（`runtime/tech-digest/`）。
 - **SDK 自动化能力（PoC）**：支持基于 Cursor SDK 的仓库健康检查与 PR 自动审查脚本（本地运行，可落盘审查报告）。
 
@@ -26,7 +27,7 @@
 - **知识库闭环**：新增 `POST /knowledge-base/import` 导入本地 Markdown，支持从引用直接打开原文 `GET /knowledge-base/document`。
 - **内嵌终端增强**：`/workflow/:workflowName/embedded` 启动会话，支持会话恢复、新增页签、输入/输出轮询、尺寸同步与关闭回收。
 - **Markdown 转 PDF**：新增 `md生成pdf` 指令与独立页签，可选择本地 `.md` 并在本机下载目录生成同名 `.pdf`，支持 GitLab 风格排版、代码高亮与 Mermaid 图渲染。
-- **固定口令路由收敛**：对「开始工作」「统计常用指令」「md生成pdf」「打开集测环境/测试环境/json配置中心」等固定口令，首轮仅暴露候选工具，降低同类工具误选。
+- **`/` 强命令路由**：Chat 中 `/开始工作`、`/部署 nova`、`/统计常用指令` 等由 IntentResolver 直接执行；无 `/` 的输入一律交给 LLM。
 
 ## 环境要求
 
@@ -237,16 +238,16 @@ npm run sdk:pr-review -- --base main --model default
 
 ## 典型使用示例
 
-- 启动工作环境：`开始工作`
+- 启动工作环境：`/开始工作`
 - 打开内嵌终端并定位项目：`终端打开 react18`
 - 执行单步任务：`启动 scm`、`启动 react18`、`启动 mdf-ui`
 - 启动工作流外项目：`启动 base`、`启动 mdf-biz`（yarn w）、`启动 mdf-report`（pnpm run dev）
 - 升级依赖：`升级集测react18的nova版本`、`升级集测react18的mdf-report版本`
-- 部署：`部署 nova 分支是 sprint-260326`
+- 部署：`/部署 nova 分支是 sprint-260326`
 - 合并：`合并 biz-solution` / `合并 biz-solution 集测`
 - 知识库：`增量重建知识库索引`、`重建知识库索引`
 - 查询：`我的bug`、`我的任务`、`本周已完成任务`
-- 周报：`周报`、`写周报`、`组内总结`
+- 周报：`周报`、`创建周报页面`、`写周报`、`组内总结`
 - Cursor：`cursor用量`、`cursor今日用量`
 - 技术趋势：点击顶部「技术趋势」页签 → 刷新今日 / 中长周期报告
 

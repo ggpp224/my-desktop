@@ -6,6 +6,10 @@ export type ToolCall = { name: string; arguments: Record<string, unknown> };
 export type ChatMessage = {
   role: string;
   content?: string;
+  /** Ollama 视觉：纯 base64 图片列表（无 data: 前缀） */
+  images?: string[];
+  /** 与 images 对齐的 MIME（Gemini 使用；Ollama 可忽略） */
+  imageMimeTypes?: string[];
   /** 部分推理模型在流式响应中返回的思考文本 */
   thinking?: string;
   tool_calls?: Array<{ function: { name: string; arguments: string | Record<string, unknown> } }>;
@@ -34,6 +38,17 @@ export function isOllamaThinkingUnsupportedMessage(bodyText: string): boolean {
   return /does not support thinking/i.test(bodyText);
 }
 
+function toOllamaWireMessages(messages: ChatMessage[]): Array<Record<string, unknown>> {
+  return messages.map((m) => {
+    const wire: Record<string, unknown> = { role: m.role };
+    if (m.content != null) wire.content = m.content;
+    if (Array.isArray(m.images) && m.images.length > 0) wire.images = m.images;
+    if (m.thinking != null) wire.thinking = m.thinking;
+    if (m.tool_calls != null) wire.tool_calls = m.tool_calls;
+    return wire;
+  });
+}
+
 function buildOllamaToolChatBody(
   messages: ChatMessage[],
   tools: Array<{ type: 'function'; function: { name: string; description: string; parameters: object } }>,
@@ -41,7 +56,7 @@ function buildOllamaToolChatBody(
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model: getOllamaActiveModel(),
-    messages,
+    messages: toOllamaWireMessages(messages),
     tools,
     stream,
     options: OLLAMA_OPTIONS,

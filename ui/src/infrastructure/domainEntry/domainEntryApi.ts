@@ -26,8 +26,12 @@ export async function fetchDomainEntryProfile(
   return { success: false, error: `读取 profile 失败: ${res.status}` };
 }
 
-export async function fetchDomainEntryBindings(apiBase: string): Promise<IDomainEntryBindingsResponse> {
-  const res = await fetch(`${apiBase}/domain-entry/bindings`);
+export async function fetchDomainEntryBindings(
+  apiBase: string,
+  contextEnv?: string
+): Promise<IDomainEntryBindingsResponse> {
+  const q = contextEnv ? `?context=${encodeURIComponent(contextEnv)}` : '';
+  const res = await fetch(`${apiBase}/domain-entry/bindings${q}`);
   const data = (await res.json().catch(() => null)) as IDomainEntryBindingsResponse | null;
   if (data && typeof data.success === 'boolean') return data;
   return { success: false, error: `读取 bindings 失败: ${res.status}` };

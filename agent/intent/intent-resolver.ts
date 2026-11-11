@@ -6,17 +6,27 @@ import {
   resolveExactToolCall,
 } from '../../config/command-catalog.js';
 import type { ToolCall } from '../ollama-client.js';
-import { shouldRouteToKnowledgeBase } from './knowledge-guard.js';
-import { normalizeCommandText, normalizeIntentMessage } from './normalize.js';
+import { normalizeIntentMessage, parseCommandEnvelope } from './normalize.js';
 import {
   parseCompositeNovaMergeAndDeployIntent,
   parseDeployIntent,
+  parseInsertWeeklyReportTaskIntent,
   parseMergeIntent,
+  parseQueryGrafanaLogsIntent,
   parseStartProjectIntent,
   parseUpgradeNovaWorkflowIntent,
 } from './parsers/index.js';
 import { extractExplicitProjectCode } from './tool-call-normalize.js';
-import type { IntentResolveContext, IntentSource, ResolvedIntent } from './types.js';
+import type {
+  IntentChannel,
+  IntentResolveContext,
+  IntentSource,
+  ResolvedIntent,
+  ResolveIntentOptions,
+} from './types.js';
+
+const UNKNOWN_COMMAND_HINT =
+  '请使用 /开始工作、/部署 nova、/启动 react18 等斜杠命令；自然语言请勿加 /。';
 
 function directIntent(toolCall: ToolCall, source: IntentSource): ResolvedIntent {
   return {
@@ -24,6 +34,17 @@ function directIntent(toolCall: ToolCall, source: IntentSource): ResolvedIntent 
     source,
     toolCall,
     tool: toolCall.name,
+    skipLlm: true,
+  };
+}
+
+function unresolvedIntent(spoken: string): ResolvedIntent {
+  const label = spoken.trim() || '(空)';
+  return {
+    kind: 'unresolved',
+    source: 'command-unresolved',
+    spoken,
+    message: `未识别命令「${label}」。${UNKNOWN_COMMAND_HINT}`,
     skipLlm: true,
   };
 }
@@ -45,6 +66,12 @@ function resolvePatternToolCall(ctx: IntentResolveContext): { call: ToolCall; so
   const start = parseStartProjectIntent(normalizedMessage);
   if (start) return { call: start, source: 'pattern-start' };
 
+  const weeklyTask = parseInsertWeeklyReportTaskIntent(normalizedMessage);
+  if (weeklyTask) return { call: weeklyTask, source: 'pattern-weekly-task' };
+
+  const grafanaLogs = parseQueryGrafanaLogsIntent(normalizedMessage);
+  if (grafanaLogs) return { call: grafanaLogs, source: 'pattern-grafana-logs' };
+
   return null;
 }
 
@@ -60,11 +87,12 @@ export function buildIntentResolveContext(
   };
 }
 
-export function resolveIntent(
-  userMessage: string,
-  options: { projects: ProjectCapabilityInput[] }
-): ResolvedIntent {
-  const ctx = buildIntentResolveContext(userMessage, options.projects);
+/** 对已剥 `/` 的 spoken 跑 exact + pattern；未命中返回 null */
+function resolveCommandSpoken(
+  spoken: string,
+  projects: ProjectCapabilityInput[]
+): ResolvedIntent | null {
+  const ctx = buildIntentResolveContext(spoken, projects);
   const { normalizedMessage } = ctx;
 
   const exact = resolveExactCommand(normalizedMessage);
@@ -81,28 +109,10 @@ export function resolveIntent(
   const pattern = resolvePatternToolCall(ctx);
   if (pattern) return directIntent(pattern.call, pattern.source);
 
-  if (shouldRouteToKnowledgeBase(normalizedMessage, options.projects)) {
-    return {
-      kind: 'knowledge',
-      source: 'knowledge-qa',
-      toolCall: {
-        name: 'query_knowledge_base',
-        arguments: { question: normalizedMessage },
-      },
-      tool: 'query_knowledge_base',
-      skipLlm: true,
-    };
-  }
+  return null;
+}
 
-  if (isCloudEnvOpenIntent(normalizedMessage)) {
-    return {
-      kind: 'llm',
-      source: 'llm-no-terminal',
-      llmPolicy: 'no-terminal',
-      skipLlm: false,
-    };
-  }
-
+function llmFull(): ResolvedIntent {
   return {
     kind: 'llm',
     source: 'llm-full',
@@ -111,12 +121,44 @@ export function resolveIntent(
   };
 }
 
-/** pattern 层二次解析（LLM 未返回合法 tool_calls 时） */
-export function resolvePatternFallbackIntent(
+function llmNoTerminal(): ResolvedIntent {
+  return {
+    kind: 'llm',
+    source: 'llm-no-terminal',
+    llmPolicy: 'no-terminal',
+    skipLlm: false,
+  };
+}
+
+export function resolveIntent(
   userMessage: string,
+  options: ResolveIntentOptions
+): ResolvedIntent {
+  const channel: IntentChannel = options.channel ?? 'chat';
+  const normalizedRaw = normalizeIntentMessage(userMessage);
+  const envelope = parseCommandEnvelope(normalizedRaw);
+
+  if (channel === 'chat') {
+    if (!envelope.isCommand) {
+      if (isCloudEnvOpenIntent(envelope.spoken)) return llmNoTerminal();
+      return llmFull();
+    }
+    const hit = resolveCommandSpoken(envelope.spoken, options.projects);
+    return hit ?? unresolvedIntent(envelope.spoken);
+  }
+
+  // cli：命令通道，裸口令或可选 /
+  const hit = resolveCommandSpoken(envelope.spoken, options.projects);
+  return hit ?? unresolvedIntent(envelope.spoken);
+}
+
+/** pattern 层二次解析（调用方仅在命令模式下启用；对 spoken 解析） */
+export function resolvePatternFallbackIntent(
+  spokenOrMessage: string,
   options: { projects: ProjectCapabilityInput[] }
 ): ResolvedIntent | null {
-  const ctx = buildIntentResolveContext(userMessage, options.projects);
+  const spoken = parseCommandEnvelope(normalizeIntentMessage(spokenOrMessage)).spoken;
+  const ctx = buildIntentResolveContext(spoken, options.projects);
   const pattern = resolvePatternToolCall(ctx);
   if (!pattern) return null;
   return directIntent(pattern.call, pattern.source);
@@ -128,6 +170,9 @@ export function formatIntentLogLine(intent: ResolvedIntent): string {
   }
   if (intent.kind === 'knowledge') {
     return `[intent] kind=knowledge source=knowledge-qa tool=query_knowledge_base skip_llm=true`;
+  }
+  if (intent.kind === 'unresolved') {
+    return `[intent] kind=unresolved source=command-unresolved spoken=${JSON.stringify(intent.spoken)} skip_llm=true`;
   }
   const allowed =
     intent.allowedTools && intent.allowedTools.length > 0

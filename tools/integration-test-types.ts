@@ -104,3 +104,46 @@ export interface IIntegrationTestCatalog {
   /** 扫描失败或项目不可用的原因，无则为空串 */
   error: string;
 }
+
+/** 账号列表项（API 对外不返回密码明文） */
+export interface IIntegrationTestAccountSummary {
+  id: string;
+  label: string;
+  testUser: string;
+  hasPassword: boolean;
+  portalBaseUrl: string;
+  appCode: string;
+  domainName: string;
+  bookCode: string;
+  envHint: string;
+  orgName: string;
+  bookName: string;
+  userName: string;
+  updatedAt: number;
+}
+
+/** 当前 env 文件中的门户身份摘要（用于高亮匹配） */
+export interface IIntegrationTestCurrentIdentity {
+  env: string;
+  fileName: string;
+  testUser: string;
+  domainName: string;
+  bookCode: string;
+  appCode: string;
+  portalBaseUrl: string;
+  hasPassword: boolean;
+  fileExists: boolean;
+}
+
+export interface IIntegrationTestAccountsResponse {
+  accounts: IIntegrationTestAccountSummary[];
+  current: IIntegrationTestCurrentIdentity | null;
+}
+
+export type IntegrationTestAccountMutateResult =
+  | { ok: true; account: IIntegrationTestAccountSummary; message?: string }
+  | { ok: false; error: string; missing?: string[] };
+
+export type IntegrationTestAccountApplyResult =
+  | { ok: true; fileName: string; message: string; current: IIntegrationTestCurrentIdentity }
+  | { ok: false; error: string };

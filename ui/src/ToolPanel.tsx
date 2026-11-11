@@ -8,16 +8,16 @@ const TOOL_GROUPS: ToolGroup[] = [
   {
     title: '工作流 / 项目操作',
     tools: [
-      { name: 'run_workflow', desc: '执行工作流（如：开始工作、开始工作，使用外部终端、执行 start-work）' },
-      { name: 'run_workflow_step', desc: '启动项目：工作流内（cpxy/react18/scm 等）或工作流外（base/metapage/mdf-ui/mdf-biz 等，mdf 为 yarn w）' },
-      { name: 'open_terminal', desc: '在「我的工作」打开终端页签（如：终端打开 react18）' },
-      { name: 'deploy_jenkins', desc: '触发 Jenkins 部署（如：部署 nova、部署 nova 集测、部署 base）' },
+      { name: 'run_workflow', desc: '执行工作流（如：/开始工作、/开始工作，使用外部终端、/执行工作流 start-work）' },
+      { name: 'run_workflow_step', desc: '启动项目：工作流内（/启动 cpxy 等）或工作流外（/启动 base、/启动 mdf-ui 等，mdf 为 yarn w）' },
+      { name: 'open_terminal', desc: '在「我的工作」打开终端页签（如：/终端打开 react18）' },
+      { name: 'deploy_jenkins', desc: '触发 Jenkins 部署（如：/部署 nova、/部署 nova 集测、/部署 base）' },
       {
         name: 'merge_repo',
-        desc: '合并代码到测试/集测分支（如：合并 nova、合并 nova 集测、合并 biz-solution 集测、合并 scm）',
+        desc: '合并代码到测试/集测分支（如：/合并 nova、/合并 nova 集测、/合并 biz-solution 集测、/合并 scm）',
       },
-      { name: 'open_in_ide', desc: '用 IDE 打开项目（如：ws打开base、cursor打开scm）' },
-      { name: 'close_ide_project', desc: '关闭 IDE 项目窗口（如：关闭ws的nova、关闭cursor的base）' },
+      { name: 'open_in_ide', desc: '用 IDE 打开项目（如：/ws打开base、/cursor打开scm）' },
+      { name: 'close_ide_project', desc: '关闭 IDE 项目窗口（如：/关闭ws的nova、/关闭cursor的base）' },
     ],
   },
   {
@@ -71,6 +71,8 @@ const TOOL_GROUPS: ToolGroup[] = [
       { name: 'get_cursor_today_usage', desc: '查询 Cursor 今日用量（如：cursor今日用量）' },
       { name: 'sync_cursor_cookie', desc: '同步 Cursor 登录态（如：同步cursor登录态）' },
       { name: 'get_npm_package_versions', desc: '查询关注包 Current Tags（如：获取npm包版本）' },
+      { name: 'open_grafana_logs_panel', desc: '打开查日志页签（如：查日志）' },
+      { name: 'query_grafana_logs', desc: '直接查 Loki（自然语言排障时由 Agent 调用）' },
       { name: 'run_shell', desc: '执行 shell 命令（如：执行 pnpm -v）' },
     ],
   },

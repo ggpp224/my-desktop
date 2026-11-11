@@ -409,6 +409,56 @@ export const toolsSchema = [
   {
     type: 'function' as const,
     function: {
+      name: 'open_grafana_logs_panel',
+      description:
+        '打开「查日志」页签。用户说「查日志」时调用；页签内按环境 + user_req_id 查询该请求最终 GQL 入参/出参，无参数',
+      parameters: {
+        type: 'object',
+        properties: {},
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'query_grafana_logs',
+      description:
+        '直接查询 Grafana/Loki 日志（不打开页签）。自然语言排查且已明确 LogQL/namespace 时可用。query 可为原始 LogQL（以 { 开头）或友好参数串。务必缩小范围',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description:
+              'LogQL 或友好查询，如 namespace=hsy-inte1 Exception；或以 { 开头的原始 LogQL',
+          },
+          namespace: {
+            type: 'string',
+            description: 'k8s 命名空间，如 hsy-inte1；等价于 query 中的 namespace=',
+          },
+          service: {
+            type: 'string',
+            description: 'service_name 子串，如 c0518；等价于 query 中的 service=',
+          },
+          hours: {
+            type: 'number',
+            description: '回溯小时数，默认 1',
+          },
+          limit: {
+            type: 'number',
+            description: '返回条数上限（1–200），默认 50',
+          },
+          datasource: {
+            type: 'string',
+            description: '可选：loki / loki-tx-dev 或 datasource uid',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
       name: 'sync_cursor_cookie',
       description:
         '从本机 Chrome 登录态自动同步 cursor.com Cookie 到运行时内存。用户说「同步cursor登录态」时调用，无参数',
@@ -457,6 +507,25 @@ export const toolsSchema = [
   {
     type: 'function' as const,
     function: {
+      name: 'insert_weekly_report_task',
+      description:
+        '在本周 wiki 周报页表格中插入一行特性任务（特性名 rowspan=5 + 开始时间/提测时间/班车/负责人/reviewer，本周工作/下周计划/文档为空）。用户说「周报插入任务」或「周报插入任务 特性名」时调用；特性名可空；负责人默认郭鹏、reviewer 默认刘伟（可配置）；有名且同名已存在则跳过',
+      parameters: {
+        type: 'object',
+        properties: {
+          featureName: { type: 'string', description: '可选，特性名；省略或空则插入空白特性名' },
+          startTime: { type: 'string', description: '可选，开始时间，默认空' },
+          testTime: { type: 'string', description: '可选，提测时间，默认空' },
+          shuttle: { type: 'string', description: '可选，班车，默认空' },
+          owner: { type: 'string', description: '可选，负责人，默认 WIKI_WEEKLY_TASK_OWNER（郭鹏）' },
+          reviewer: { type: 'string', description: '可选，reviewer，默认 WIKI_WEEKLY_TASK_REVIEWER' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
       name: 'write_weekly_report',
       description:
         '编写本周周报：先并行查询 Jira「本周已完成任务」与「本周经我手的 bug」（经办曾为我、现经办/开发不含我），合并去重后取标题列表，再调用大模型按 Markdown 生成；产出 reportHtml 与 reportWiki；用户说「写周报」时调用',
@@ -493,6 +562,44 @@ export const toolsSchema = [
             type: 'string',
             description:
               '可选。config/projects 中的项目代号；与「终端打开 xx」中的 xx 一致；不传则空白主目录终端',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'list_upsource_need_review',
+      description:
+        '列出 Upsource 中指派给当前用户、仍 open 且本人尚未 Accept、需要去 Review 的条目。用户说「upsource need to review」时调用',
+      parameters: {
+        type: 'object',
+        properties: {
+          maxResults: {
+            type: 'number',
+            description: '最多返回条数；省略则全部返回',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'accept_upsource_reviews',
+      description:
+        '自动 Accept Upsource 中指派给当前用户、仍 open 且本人尚未 Accept 的 review。用户说「自动 upsource」「自动upsource」「自动接受upsource」时调用',
+      parameters: {
+        type: 'object',
+        properties: {
+          dryRun: {
+            type: 'boolean',
+            description: '仅列举待 Accept，不真正提交；默认 false',
+          },
+          maxAccept: {
+            type: 'number',
+            description: '最多 Accept 条数（安全阀）；省略则全部处理',
           },
         },
       },

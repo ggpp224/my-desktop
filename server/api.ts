@@ -4,7 +4,7 @@ import dns from 'node:dns';
 import type { Server } from 'node:http';
 import express from 'express';
 import cors from 'cors';
-import { runAgent, type AgentLlmOptions } from '../agent/agent.js';
+import { runAgent, type AgentImageInput, type AgentLlmOptions } from '../agent/agent.js';
 import { testGeminiConnection } from '../agent/gemini-client.js';
 import { getGeminiEnvSettingsSnapshot, saveGeminiEnvSettings } from './gemini-env-settings.js';
 import { config } from '../config/default.js';
@@ -20,12 +20,21 @@ import { getJenkinsPreset } from '../config/jenkins-presets.js';
 import { deploy as jenkinsDeploy, getDeployStatus, getDeployStatusByBuildHistory } from '../tools/jenkins-tool.js';
 import { open as openBrowser } from '../tools/browser-tool.js';
 import {
+  addIntegrationTestAccountFromDump,
+  applyIntegrationTestAccount,
+  getIntegrationTestAccounts,
   getIntegrationTestCatalog,
   getIntegrationTestLastResults,
   parseIntegrationTestSelection,
   previewIntegrationTestCommand,
+  removeIntegrationTestAccount,
   runIntegrationTests,
 } from '../tools/integration-test-tool.js';
+import {
+  getGrafanaLogsUiDefaults,
+  listGrafanaLabelValues,
+  queryGrafanaLogql,
+} from '../tools/grafana-log-tool.js';
 import { getAllProjects, getProjectByCode } from '../config/projects.js';
 import {
   applyShellLocalForContext,
@@ -287,6 +296,28 @@ function parseAgentLlmFromBody(body: unknown): AgentLlmOptions | undefined {
   };
 }
 
+/** 解析聊天请求体中的图片附件（最多 4 张） */
+function parseAgentImagesFromBody(body: unknown): AgentImageInput[] {
+  if (!body || typeof body !== 'object') return [];
+  const raw = (body as Record<string, unknown>).images;
+  if (!Array.isArray(raw)) return [];
+  const out: AgentImageInput[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const base64 = typeof o.base64 === 'string' ? o.base64.trim() : '';
+    if (!base64) continue;
+    const mimeType =
+      typeof o.mimeType === 'string' && o.mimeType.trim()
+        ? o.mimeType.trim().toLowerCase()
+        : 'image/png';
+    if (!mimeType.startsWith('image/')) continue;
+    out.push({ mimeType, base64 });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
 /** 设置页：读取 .env 中已保存的 Gemini 配置（不回传完整 Key） */
 app.get('/agent/gemini/settings', (_req, res) => {
   res.json(getGeminiEnvSettingsSnapshot());
@@ -490,12 +521,13 @@ app.post('/knowledge-base/import', async (req, res) => {
 });
 
 app.post('/agent/chat', async (req, res) => {
-  const message = (req.body?.message ?? '').trim();
-  if (!message) {
+  const message = (req.body?.message ?? '').toString().trim();
+  const images = parseAgentImagesFromBody(req.body);
+  if (!message && images.length === 0) {
     res.status(400).json({ success: false, error: '缺少 message' });
     return;
   }
-  recordChatCommand(message, 'POST /agent/chat');
+  recordChatCommand(message || '[image]', 'POST /agent/chat');
   let llm: AgentLlmOptions | undefined;
   try {
     llm = parseAgentLlmFromBody(req.body);
@@ -508,7 +540,7 @@ app.post('/agent/chat', async (req, res) => {
   agentChatAbort = new AbortController();
   const { signal } = agentChatAbort;
   try {
-    const result = await runAgent(message, { signal, llm });
+    const result = await runAgent(message, { signal, llm, images });
     res.json(result);
   } catch (err) {
     const aborted = signal.aborted || (err instanceof Error && err.name === 'AbortError');
@@ -528,11 +560,12 @@ app.post('/agent/chat', async (req, res) => {
  */
 app.post('/agent/chat/stream', async (req, res) => {
   const message = (req.body?.message ?? '').toString().trim();
-  if (!message) {
+  const images = parseAgentImagesFromBody(req.body);
+  if (!message && images.length === 0) {
     res.status(400).json({ success: false, error: '缺少 message' });
     return;
   }
-  recordChatCommand(message, 'POST /agent/chat/stream');
+  recordChatCommand(message || '[image]', 'POST /agent/chat/stream');
   let llm: AgentLlmOptions | undefined;
   try {
     llm = parseAgentLlmFromBody(req.body);
@@ -566,6 +599,7 @@ app.post('/agent/chat/stream', async (req, res) => {
     const result = await runAgent(message, {
       signal,
       llm,
+      images,
       onFirstLLMStream: (chunk) =>
         send({
           type: 'llm_delta',
@@ -623,6 +657,49 @@ app.post('/open-url', async (req, res) => {
   }
 });
 
+/** 查日志页签：UI 默认值 */
+app.get('/grafana-logs/defaults', (_req, res) => {
+  try {
+    res.json({ success: true, ...getGrafanaLogsUiDefaults() });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ success: false, error: msg });
+  }
+});
+
+/** 查日志页签：列出 Loki label 值（namespace / service_name） */
+app.get('/grafana-logs/labels/:labelName', async (req, res) => {
+  try {
+    const labelName = String(req.params.labelName ?? '').trim();
+    const hours = req.query?.hours != null ? Number(req.query.hours) : undefined;
+    const datasource = typeof req.query?.datasource === 'string' ? req.query.datasource : undefined;
+    const result = await listGrafanaLabelValues({ labelName, hours, datasource });
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ success: false, values: [], error: msg });
+  }
+});
+
+/** 查日志页签：按 LogQL + 时间窗查询 */
+app.post('/grafana-logs/query', async (req, res) => {
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = await queryGrafanaLogql({
+      logql: typeof body.logql === 'string' ? body.logql : '',
+      hours: body.hours != null ? Number(body.hours) : undefined,
+      startRfc3339: typeof body.startRfc3339 === 'string' ? body.startRfc3339 : undefined,
+      endRfc3339: typeof body.endRfc3339 === 'string' ? body.endRfc3339 : undefined,
+      limit: body.limit != null ? Number(body.limit) : undefined,
+      datasource: typeof body.datasource === 'string' ? body.datasource : undefined,
+    });
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ success: false, error: msg, lines: [] });
+  }
+});
+
 /** 运行集成用例：环境列表 + 用例分组（扫描 INTEGRATION_TEST_PROJECT_PATH） */
 app.get('/integration-test/catalog', (_req, res) => {
   res.json(getIntegrationTestCatalog());
@@ -647,6 +724,37 @@ app.post('/integration-test/run', async (req, res) => {
     const msg = err instanceof Error ? err.message : String(err);
     res.status(500).json({ success: false, error: msg });
   }
+});
+
+/** 运行集成用例：本机账号列表 + 当前 env 身份摘要 */
+app.get('/integration-test/accounts', (req, res) => {
+  const env = typeof req.query?.env === 'string' ? req.query.env : '';
+  res.json(getIntegrationTestAccounts(env));
+});
+
+/** 运行集成用例：粘贴调试助手文本，解析并加入账号列表 */
+app.post('/integration-test/accounts', (req, res) => {
+  const text = typeof req.body?.text === 'string' ? req.body.text : '';
+  const result = addIntegrationTestAccountFromDump(text);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+/** 运行集成用例：将已保存账号写回指定执行环境的 .env* */
+app.post('/integration-test/accounts/apply', (req, res) => {
+  const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
+  const env = typeof req.body?.env === 'string' ? req.body.env : '';
+  if (!accountId) {
+    res.status(400).json({ ok: false, error: '缺少 accountId' });
+    return;
+  }
+  const result = applyIntegrationTestAccount(accountId, env);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+/** 运行集成用例：从本机列表删除账号 */
+app.delete('/integration-test/accounts/:id', (req, res) => {
+  const result = removeIntegrationTestAccount(String(req.params.id || ''));
+  res.status(result.ok ? 200 : 400).json(result);
 });
 
 /** Domain Entry：多业务环境 store 摘要 */
@@ -694,6 +802,7 @@ app.post('/domain-entry/page-echo', async (req, res) => {
       context?: string;
       config?: IDomainEntryPageConfig;
       pageHost?: string;
+      registry?: Record<string, string>;
     };
     const contextEnv = String(body.contextEnv || body.context || '').trim();
     if (!contextEnv) {
@@ -708,6 +817,7 @@ app.post('/domain-entry/page-echo', async (req, res) => {
       contextEnv,
       config: body.config,
       pageHost: body.pageHost,
+      registry: body.registry,
     });
     res.json({ success: true, echo });
   } catch (err) {
@@ -757,7 +867,7 @@ app.put('/domain-entry/profile', async (req, res) => {
     res.json({
       success: true,
       profile,
-      overrides: previewContextOverrides(profile),
+      overrides: await previewContextOverrides(profile),
       reloadHint: profile.enable
         ? `已保存「${contextEnv}」覆盖。打开该业务环境页面后桥接会写入 localStorage`
         : `已保存「${contextEnv}」（无覆盖，跟本境 CDN）`,
@@ -783,7 +893,7 @@ app.post('/domain-entry/apply-shell-local', async (req, res) => {
       success: true,
       profile: result.profile,
       bootstrap: result.bootstrap,
-      overrides: previewContextOverrides(result.profile),
+      overrides: await previewContextOverrides(result.profile),
       reloadHint: `已为业务环境「${contextEnv}」启用壳内/带端口域 → local。请打开该环境页面并硬刷新`,
     });
   } catch (err) {
@@ -814,9 +924,16 @@ app.post('/domain-entry/reset', async (req, res) => {
   }
 });
 
-/** Domain Entry：bindings 表 */
-app.get('/domain-entry/bindings', (_req, res) => {
-  res.json({ success: true, bindings: listDomainEntryBindings(), envs: listDomainEntryEnvs() });
+/** Domain Entry：bindings 表（?context= 时并入该环境页面注册表） */
+app.get('/domain-entry/bindings', async (req, res) => {
+  try {
+    const context = String(req.query?.context ?? '').trim();
+    const bindings = await listDomainEntryBindings(context);
+    res.json({ success: true, bindings, envs: listDomainEntryEnvs() });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ success: false, error: msg });
+  }
 });
 
 /**
@@ -973,16 +1090,16 @@ a.btn{display:inline-block;margin:8px 8px 8px 0;padding:8px 14px;background:#256
 <ol>
 <li>确认桌面 API 已开（本页能打开即表示 API 正常）。</li>
 <li><b>必做：</b>打开篡改猴详情，开启 <b>允许运行用户脚本</b>（Chrome 138+；老版 Chrome 则开扩展页「开发者模式」）。</li>
-<li>点击下方按钮安装/更新脚本到 <b>v1.8.10</b>（Tampermonkey 会弹窗；若仍显示旧版，点更新/重新安装）。</li>
+<li>点击下方按钮安装/更新脚本到 <b>v1.8.11</b>（Tampermonkey 会弹窗；若仍显示旧版，点更新/重新安装）。</li>
 <li>油猴管理页确认脚本<strong>已启用</strong>，站点含 <code>*.chanjet.com</code>。</li>
 <li>第一次运行若弹「允许访问 127.0.0.1」，必须允许。</li>
-<li><strong>硬刷</strong>业务页（Cmd+Shift+R），控制台应出现：<code>[ccweb-desktop-bridge] 1.8.10 ready</code></li>
+<li><strong>硬刷</strong>业务页（Cmd+Shift+R），控制台应出现：<code>[ccweb-desktop-bridge] 1.8.11 ready</code></li>
 <li>也可在 Console 执行 <code>window.__CCWEB_DESKTOP_BRIDGE__</code>，有对象即说明已注入。</li>
 <li>v1.8+ 长轮询；「打印日志 / 本地node」只写 LS（本地node 不改 MF）；「刷新 RemoteEntry」会 reload。</li>
 <li>若只有 <code>GM_xmlhttpRequest 仍不可用</code>：换 Tampermonkey 正式版 / 检查脚本 @grant。</li>
 </ol>
 <p>
-  <a class="btn" href="${install}">安装 / 更新桥接 v1.8.10</a>
+  <a class="btn" href="${install}">安装 / 更新桥接 v1.8.11</a>
   <a class="btn" href="/domain-entry/bridge-status?context=inte" target="_blank">查看 inte 连接状态 JSON</a>
 </p>
 <p id="st">检测中…</p>

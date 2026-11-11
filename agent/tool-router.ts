@@ -38,10 +38,17 @@ import {
 import { getCursorTodayUsage, getCursorUsage } from '../tools/cursor-usage-tool.js';
 import { syncCursorCookieFromChrome } from '../tools/cursor-cookie-sync-tool.js';
 import { getNpmPackageVersions } from '../tools/npm-package-version-tool.js';
-import { createNextWeeklyReportPage, fetchWeeklyReportPageInfo, openWeeklyReportPage } from '../tools/wiki-tool.js';
+import { queryGrafanaLogs } from '../tools/grafana-log-tool.js';
+import {
+  createNextWeeklyReportPage,
+  fetchWeeklyReportPageInfo,
+  insertWeeklyReportTask,
+  openWeeklyReportPage,
+} from '../tools/wiki-tool.js';
 import { writeWeeklyReport } from '../tools/weekly-report-tool.js';
 import { generateWeeklyTeamSummary } from '../tools/weekly-team-summary-tool.js';
 import { startMacostunmode } from '../tools/macostunmode-tool.js';
+import { acceptAssignedUpsourceReviews, listUpsourceNeedReview } from '../tools/upsource-tool.js';
 import { clearPrivateKnowledgeBase, incrementalRebuildKnowledgeBaseIndex, queryKnowledgeBase, rebuildKnowledgeBaseIndex, listKnowledgeDocs } from './knowledge/knowledge-service.js';
 import type { ToolCall } from './ollama-client.js';
 import type { RouteExecuteContext } from './tool-progress.js';
@@ -75,6 +82,8 @@ export async function routeAndExecute(call: ToolCall, ctx?: RouteExecuteContext)
       return { openIntegrationTestRunner: true };
     case 'open_domain_entry_panel':
       return { openDomainEntryPanel: true };
+    case 'open_grafana_logs_panel':
+      return { openGrafanaLogsPanel: true };
     case 'apply_domain_entry_env': {
       const contextEnv = String(args?.contextEnv ?? args?.env ?? '').trim();
       if (!contextEnv) throw new Error('apply_domain_entry_env 缺少 contextEnv/env（业务环境，如 inte）');
@@ -82,7 +91,7 @@ export async function routeAndExecute(call: ToolCall, ctx?: RouteExecuteContext)
         '../server/domain-entry-service.js'
       );
       const result = await applyShellLocalForContext(contextEnv);
-      const overrides = previewContextOverrides(result.profile);
+      const overrides = await previewContextOverrides(result.profile);
       return {
         applied: true,
         contextEnv: result.profile.contextEnv,
@@ -93,6 +102,50 @@ export async function routeAndExecute(call: ToolCall, ctx?: RouteExecuteContext)
     }
     case 'start_macostunmode':
       return startMacostunmode();
+    case 'list_upsource_need_review': {
+      const maxResultsRaw = args?.maxResults;
+      const maxResults =
+        maxResultsRaw == null || maxResultsRaw === '' ? undefined : Number(maxResultsRaw);
+      ctx?.onToolProgress?.({
+        phase: 'progress',
+        tool: 'list_upsource_need_review',
+        message: '正在列出需要我 Review 的 Upsource 条目…',
+      });
+      return listUpsourceNeedReview({
+        maxResults: Number.isFinite(maxResults) ? maxResults : undefined,
+        onProgress: (message) => {
+          ctx?.onToolProgress?.({
+            phase: 'progress',
+            tool: 'list_upsource_need_review',
+            message,
+          });
+        },
+      });
+    }
+    case 'accept_upsource_reviews': {
+      const dryRun = Boolean(args?.dryRun);
+      const maxAcceptRaw = args?.maxAccept;
+      const maxAccept =
+        maxAcceptRaw == null || maxAcceptRaw === ''
+          ? undefined
+          : Number(maxAcceptRaw);
+      ctx?.onToolProgress?.({
+        phase: 'progress',
+        tool: 'accept_upsource_reviews',
+        message: '正在自动 Accept Upsource 指派给我的 review…',
+      });
+      return acceptAssignedUpsourceReviews({
+        dryRun,
+        maxAccept: Number.isFinite(maxAccept) ? maxAccept : undefined,
+        onProgress: (message) => {
+          ctx?.onToolProgress?.({
+            phase: 'progress',
+            tool: 'accept_upsource_reviews',
+            message,
+          });
+        },
+      });
+    }
     case 'clear_private_knowledge_base':
       ctx?.onToolProgress?.({
         phase: 'progress',
@@ -284,6 +337,16 @@ export async function routeAndExecute(call: ToolCall, ctx?: RouteExecuteContext)
     }
     case 'get_npm_package_versions':
       return getNpmPackageVersions();
+    case 'query_grafana_logs': {
+      return queryGrafanaLogs({
+        query: args?.query != null ? String(args.query) : undefined,
+        namespace: args?.namespace != null ? String(args.namespace) : undefined,
+        service: args?.service != null ? String(args.service) : undefined,
+        hours: args?.hours != null ? Number(args.hours) : undefined,
+        limit: args?.limit != null ? Number(args.limit) : undefined,
+        datasource: args?.datasource != null ? String(args.datasource) : undefined,
+      });
+    }
     case 'sync_cursor_cookie':
       return syncCursorCookieFromChrome();
     case 'open_weekly_report':
@@ -292,6 +355,17 @@ export async function routeAndExecute(call: ToolCall, ctx?: RouteExecuteContext)
       return fetchWeeklyReportPageInfo();
     case 'create_weekly_report_page':
       return createNextWeeklyReportPage();
+    case 'insert_weekly_report_task': {
+      const featureName = String(args?.featureName ?? '').trim();
+      return insertWeeklyReportTask({
+        featureName,
+        startTime: args?.startTime != null ? String(args.startTime) : undefined,
+        testTime: args?.testTime != null ? String(args.testTime) : undefined,
+        shuttle: args?.shuttle != null ? String(args.shuttle) : undefined,
+        owner: args?.owner != null ? String(args.owner) : undefined,
+        reviewer: args?.reviewer != null ? String(args.reviewer) : undefined,
+      });
+    }
     case 'write_weekly_report': {
       const maxResults = Number(args?.maxResults ?? 100);
       return writeWeeklyReport(maxResults, {

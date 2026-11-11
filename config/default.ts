@@ -113,6 +113,38 @@ export const config = {
     weeklyRootPageId: process.env.WIKI_WEEKLY_ROOT_PAGE_ID || '405143687',
     token: process.env.WIKI_TOKEN || '',
     authScheme: process.env.WIKI_AUTH_SCHEME || 'Bearer',
+    /** 「周报插入任务」默认负责人 */
+    weeklyTaskOwner: process.env.WIKI_WEEKLY_TASK_OWNER || '郭鹏',
+    /** 「周报插入任务」默认 reviewer */
+    weeklyTaskReviewer: process.env.WIKI_WEEKLY_TASK_REVIEWER || '刘伟',
+  },
+  /** Upsource 代码评审（「自动 upsource」批量 Accept） */
+  upsource: {
+    baseUrl: process.env.UPSOURCE_BASE_URL || 'https://review.rd.chanjet.com',
+    /** 留空则回退 JIRA_USERNAME */
+    username: process.env.UPSOURCE_USERNAME || '',
+    /** 留空则回退 JIRA_PASSWORD */
+    password: process.env.UPSOURCE_PASSWORD || '',
+    /** getReviews 查询：指派给我且仍 open 的 reviewer 条目 */
+    acceptQuery: process.env.UPSOURCE_ACCEPT_QUERY || 'state: open and reviewer: me',
+    acceptPageSize: Math.max(1, Number(process.env.UPSOURCE_ACCEPT_PAGE_SIZE) || 100),
+  },
+  /** Grafana MCP 日志查询（「查日志」） */
+  grafana: {
+    mcpUrl:
+      (process.env.GRAFANA_MCP_URL ?? '').trim() ||
+      'https://inte-grafana-mcp.chanjet.com.cn/mcp-servers/grafana-mcp/mcp',
+    mcpToken: (process.env.GRAFANA_MCP_TOKEN ?? '').trim(),
+    timeoutMs: Math.max(3000, Number(process.env.GRAFANA_MCP_TIMEOUT_MS) || 60_000),
+    /** 默认 Loki datasource uid（list_datasources 中 name=loki） */
+    defaultDatasourceUid: (process.env.GRAFANA_LOKI_DATASOURCE_UID ?? '').trim() || 'efjn3gugk7shsc',
+    defaultDatasourceName: (process.env.GRAFANA_LOKI_DATASOURCE_NAME ?? '').trim() || 'loki',
+    /** 备选：loki-tx-dev */
+    txDevDatasourceUid: (process.env.GRAFANA_LOKI_TX_DEV_UID ?? '').trim() || 'cfsy4tdnx2dxcd',
+    /** 关键字查询未写 namespace 时的默认命名空间，降低全量扫描风险 */
+    defaultNamespace: (process.env.GRAFANA_LOG_DEFAULT_NAMESPACE ?? '').trim() || 'hsy-inte1',
+    defaultHours: Math.max(0.1, Number(process.env.GRAFANA_LOG_DEFAULT_HOURS) || 1),
+    defaultLimit: Math.max(1, Math.min(200, Number(process.env.GRAFANA_LOG_DEFAULT_LIMIT) || 50)),
   },
   shell: {
     allowedCwd: process.env.SHELL_CWD || process.cwd(),

@@ -8,6 +8,7 @@ import {
   applyShellLocalForContext,
   getDomainEntryBootstrap,
   getContextProfile,
+  listDomainEntryBindings,
   resetContextProfile,
   resolveContextEcho,
   saveContextProfile,
@@ -174,6 +175,55 @@ describe('domain-entry-service multi-context', () => {
     const first = await savePageEcho({ contextEnv: 'inte', config: cfg });
     const second = await savePageEcho({ contextEnv: 'inte', config: cfg });
     assert.equal(second.updatedAt, first.updatedAt);
+  });
+
+  it('savePageEcho：仅 registry 变化不抬 updatedAt，并补进 bindings', async () => {
+    const cfg = {
+      enable: false,
+      current: 'inte' as const,
+      domainEntry: {},
+    };
+    const plus =
+      'https://cloud.static.chanjet.com/cc-front-biz-app-service-plus/test/remoteEntry.51011604b3.js';
+    const first = await savePageEcho({
+      contextEnv: 'inte',
+      config: cfg,
+      registry: { appServicePlus: plus },
+    });
+    const second = await savePageEcho({
+      contextEnv: 'inte',
+      config: cfg,
+      registry: {
+        appServicePlus: plus,
+        homepage: 'https://cloud.static.chanjet.com/saas-cc-web-homepage/test/remoteEntry.js',
+      },
+    });
+    assert.equal(second.updatedAt, first.updatedAt);
+    assert.match(second.registry?.homepage || '', /homepage/);
+    const kept = await savePageEcho({ contextEnv: 'inte', config: cfg, registry: {} });
+    assert.equal(kept.updatedAt, first.updatedAt);
+    assert.match(kept.registry?.appServicePlus || '', /app-service-plus/);
+
+    const bindings = await listDomainEntryBindings('inte');
+    const row = bindings.find((b) => b.mfDomain === 'appServicePlus');
+    assert.equal(row?.cdnTemplate, 'cc-front-biz-app-service-plus/$env');
+    assert.equal(row?.defaultPort, 8112);
+    assert.equal(bindings.find((b) => b.mfDomain === 'appService')?.defaultPort, 8112);
+    assert.ok(
+      bindings.findIndex((b) => b.mfDomain === 'ccwebscm18') <
+        bindings.findIndex((b) => b.mfDomain === 'homepage')
+    );
+
+    await saveContextProfile({
+      contextEnv: 'inte',
+      enable: true,
+      sources: { apphub: { kind: 'local', value: '8079' } },
+    });
+    const boot = await getDomainEntryBootstrap('inte');
+    assert.equal(
+      boot.domainEntry.appServicePlus,
+      'https://cloud.static.chanjet.com/cc-front-biz-app-service-plus/inte/remoteEntry.js'
+    );
   });
 
   it('waitForLiveSync：无变更时超时返回 timedOut', async () => {

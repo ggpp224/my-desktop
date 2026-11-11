@@ -9,7 +9,7 @@ import { isDesktopOnlyTool } from './desktop-only.js';
 const STUB_PROJECTS: ProjectCapabilityInput[] = [
   {
     codes: ['react18', 'nova', 'scm'],
-    jenkins: { jobName: 'BUILD-react18', defaultBranch: 'test-260423' },
+    jenkins: { jobName: 'BUILD-react18', defaultBranch: 'test-260922' },
     merge: { targetBranch: 'test', runRelease: true },
   },
 ];
@@ -34,6 +34,19 @@ describe('executeCommand', () => {
     if (result.ok) {
       assert.equal(result.toolCall.name, 'deploy_jenkins');
       assert.equal((result.toolCall.arguments as { job?: string }).job, 'nova');
+    }
+    assert.equal(calls.length, 1);
+  });
+
+  it('/部署 nova → 同样 deploy_jenkins（cli 兼容斜杠）', async () => {
+    const { calls, executeTool } = stubExecute();
+    const result = await executeCommand('/部署 nova', {
+      resolveProjects: () => STUB_PROJECTS,
+      executeTool,
+    });
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.toolCall.name, 'deploy_jenkins');
     }
     assert.equal(calls.length, 1);
   });
@@ -89,6 +102,8 @@ describe('executeCommand', () => {
 
   it('isDesktopOnlyTool 识别页签工具', () => {
     assert.equal(isDesktopOnlyTool('open_command_stats'), true);
+    assert.equal(isDesktopOnlyTool('open_integration_test_runner'), true);
+    assert.equal(isDesktopOnlyTool('open_grafana_logs_panel'), true);
     assert.equal(isDesktopOnlyTool('deploy_jenkins'), false);
   });
 });

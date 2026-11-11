@@ -102,6 +102,11 @@ export async function consumeAgentChatSseStream(
   }
 }
 
+export type AgentChatImagePayload = {
+  mimeType: string;
+  base64: string;
+};
+
 export async function postAgentChatStream(
   apiBase: string,
   message: string,
@@ -113,10 +118,11 @@ export async function postAgentChatStream(
     onResult: (result: unknown) => void;
     onError: (message: string) => void;
   },
-  opts?: { llm?: AgentChatLlmBody }
+  opts?: { llm?: AgentChatLlmBody; images?: AgentChatImagePayload[] }
 ): Promise<void> {
   const body: Record<string, unknown> = { message };
   if (opts?.llm) body.llm = opts.llm;
+  if (opts?.images && opts.images.length > 0) body.images = opts.images;
   const res = await fetch(`${apiBase}/agent/chat/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

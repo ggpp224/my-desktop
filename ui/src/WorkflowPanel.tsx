@@ -81,7 +81,7 @@ export function WorkflowPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenComm
       const chatRes = await fetch(`${apiBase}/agent/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: `执行工作流 ${name}` }),
+        body: JSON.stringify({ message: `/执行工作流 ${name}` }),
       });
       const chatData = await chatRes.json();
       appendToolResultsToLogs(chatData.toolResults, addLog);

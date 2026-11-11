@@ -152,3 +152,78 @@ body {
   color: #24292f;
   font-weight: 600;
 }
+
+/* AI 生成 By Peng.Guo — 查日志入参：贴近 GraphiQL 浅色编辑器 */
+.gql-code-panel {
+  margin: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #d0d7de;
+  background: #ffffff;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  color: #24292f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.gql-code-panel code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  white-space: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* GraphiQL / codemirror-graphql 常见配色（浅色） */
+.gql-code-panel .hljs {
+  background: transparent;
+  color: #24292f;
+  padding: 0;
+}
+
+.gql-code-panel .hljs-comment,
+.gql-code-panel .hljs-quote {
+  color: #008000;
+}
+
+.gql-code-panel .hljs-keyword {
+  color: #b11a04;
+}
+
+.gql-code-panel .hljs-symbol,
+.gql-code-panel .hljs-attribute {
+  color: #8b2bb9;
+}
+
+.gql-code-panel .hljs-string {
+  color: #d64292;
+}
+
+.gql-code-panel .hljs-number {
+  color: #2882f9;
+}
+
+.gql-code-panel .hljs-literal,
+.gql-code-panel .hljs-built_in {
+  color: #d47509;
+}
+
+.gql-code-panel .hljs-type,
+.gql-code-panel .hljs-class .hljs-title {
+  color: #ca9800;
+}
+
+.gql-code-panel .hljs-punctuation {
+  color: #1f61a0;
+}
+
+.gql-code-panel .hljs-meta,
+.gql-code-panel .hljs-variable {
+  color: #397d13;
+}

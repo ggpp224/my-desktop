@@ -6,12 +6,12 @@ import type {
   IDomainEntryProfile,
   IDomainMfSource,
 } from './declare.js';
-import { getMfDomainBindings } from '../../config/mf-domain-bindings.js';
+import { getMfDomainBindings, type IMfLocalBinding } from '../../config/mf-domain-bindings.js';
 import {
-  buildCdnRemoteEntryUrl,
   compileContextProfile,
   DEFAULT_API_PROXY_PORT,
   DEFAULT_CJET_PROXY_IP,
+  followRemoteEntryUrl,
 } from './profile-compiler.js';
 import { assertSafeRemoteEntryUrl, stripRemoteEntryQuery } from './url-utils.js';
 
@@ -162,8 +162,11 @@ export function hasOverrideSources(sources: Record<string, IDomainMfSource> | un
  * 始终带上 logEnable / bridgeEnable / installCCWebHelper / isCjetProxy / proxyIp / proxyPort。
  * 仅无覆盖且无调试开关时可 syncClear。
  */
-export function contextProfileToPageConfig(profile: IContextDomainEntryProfile): IDomainEntryPageConfig {
-  const overrides = compileContextProfile(profile);
+export function contextProfileToPageConfig(
+  profile: IContextDomainEntryProfile,
+  bindings: readonly IMfLocalBinding[] = getMfDomainBindings()
+): IDomainEntryPageConfig {
+  const overrides = compileContextProfile(profile, bindings);
   const domainEntry: Record<string, string> = {};
   for (const o of overrides) {
     domainEntry[o.domain] = stripRemoteEntryQuery(o.remoteEntryUrl);
@@ -183,9 +186,11 @@ export function contextProfileToPageConfig(profile: IContextDomainEntryProfile):
   }
 
   const cdnEnv = contextEnv === 'local' ? 'inte' : contextEnv;
-  for (const b of getMfDomainBindings()) {
+  for (const b of bindings) {
     if (domainEntry[b.mfDomain]) continue;
-    domainEntry[b.mfDomain] = stripRemoteEntryQuery(buildCdnRemoteEntryUrl(b, cdnEnv));
+    const url = followRemoteEntryUrl(b, cdnEnv);
+    if (!url) continue;
+    domainEntry[b.mfDomain] = stripRemoteEntryQuery(url);
   }
 
   return {

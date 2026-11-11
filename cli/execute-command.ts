@@ -42,7 +42,7 @@ export type ExecuteCommandResult =
       ok: false;
       code: 'unresolved';
       message: string;
-      intentKind: 'llm';
+      intentKind: 'llm' | 'unresolved';
       source: string;
     };
 
@@ -113,16 +113,18 @@ export async function executeCommand(
   const text = (message ?? '').trim();
   const projects = deps.resolveProjects?.() ?? toCapabilityProjects(getAllProjects());
   const executeTool = deps.executeTool ?? ((call: ToolCall) => routeAndExecute(call));
-  const intent = resolveIntent(text, { projects });
+  const intent = resolveIntent(text, { projects, channel: 'cli' });
 
-  if (intent.kind === 'llm') {
+  if (intent.kind === 'llm' || intent.kind === 'unresolved') {
     return {
       ok: false,
       code: 'unresolved',
-      intentKind: 'llm',
+      intentKind: intent.kind === 'unresolved' ? 'unresolved' : 'llm',
       source: intent.source,
       message:
-        '口令未命中固定或模式规则。请改用斜杠命令（如 /部署 nova、/开始工作）或 `npm run adc -- <口令>`，或换用桌面端。',
+        intent.kind === 'unresolved'
+          ? intent.message
+          : '口令未命中固定或模式规则。请改用斜杠命令（如 /部署 nova、/开始工作）或 `npm run adc -- <口令>`，或换用桌面端。',
     };
   }
 

@@ -149,16 +149,50 @@ function resolveGeminiApiKey(cfg: GeminiClientConfig): string {
   return fromEnv || fromCfg;
 }
 
-function splitSystemAndUserText(messages: ChatMessage[]): { systemInstruction?: string; userText: string } {
+type GeminiInlineImage = { mimeType: string; data: string };
+
+type GeminiUserContents =
+  | string
+  | Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>;
+
+function splitSystemAndUserPayload(messages: ChatMessage[]): {
+  systemInstruction?: string;
+  userText: string;
+  images: GeminiInlineImage[];
+} {
   let system = '';
   let userText = '';
+  let images: GeminiInlineImage[] = [];
   for (const m of messages) {
     const role = (m.role ?? '').toLowerCase();
     if (role === 'system') system += `${m.content ?? ''}\n`;
-    else if (role === 'user') userText = m.content ?? '';
+    else if (role === 'user') {
+      userText = m.content ?? '';
+      if (Array.isArray(m.images) && m.images.length > 0) {
+        const mimes = Array.isArray(m.imageMimeTypes) ? m.imageMimeTypes : [];
+        images = m.images
+          .map((data, i) => ({
+            data: typeof data === 'string' ? data.trim() : '',
+            mimeType: (mimes[i] ?? 'image/png').trim() || 'image/png',
+          }))
+          .filter((x) => x.data.length > 0);
+      }
+    }
   }
   const s = system.trim();
-  return { ...(s ? { systemInstruction: s } : {}), userText };
+  return { ...(s ? { systemInstruction: s } : {}), userText, images };
+}
+
+/** Gemini contents：有图时用 parts（text + inlineData），否则保持纯字符串 */
+function buildGeminiUserContents(userText: string, images: GeminiInlineImage[]): GeminiUserContents {
+  if (images.length === 0) return userText;
+  const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
+  const text = userText.trim();
+  if (text) parts.push({ text });
+  for (const img of images) {
+    parts.push({ inlineData: { mimeType: img.mimeType || 'image/png', data: img.data } });
+  }
+  return parts;
 }
 
 function toFunctionDeclarations(
@@ -264,12 +298,12 @@ export async function streamGeminiText(
         ...(base ? { baseUrl: base } : {}),
       },
     });
-    const { systemInstruction, userText } = splitSystemAndUserText(messages);
+    const { systemInstruction, userText, images } = splitSystemAndUserPayload(messages);
     let stream: AsyncGenerator<unknown, void, unknown>;
     try {
       stream = await ai.models.generateContentStream({
         model,
-        contents: userText,
+        contents: buildGeminiUserContents(userText, images),
         config: {
           ...(systemInstruction ? { systemInstruction } : {}),
           ...(options.signal ? { abortSignal: options.signal } : {}),
@@ -335,14 +369,14 @@ export async function chatWithToolsGeminiStream(
       throw new Error(formatNodeFetchError('初始化 GoogleGenAI 失败', err));
     }
 
-    const { systemInstruction, userText } = splitSystemAndUserText(messages);
+    const { systemInstruction, userText, images } = splitSystemAndUserPayload(messages);
     const functionDeclarations = toFunctionDeclarations(tools);
 
     let stream: AsyncGenerator<unknown, void, unknown>;
     try {
       stream = await ai.models.generateContentStream({
         model,
-        contents: userText,
+        contents: buildGeminiUserContents(userText, images),
         config: {
           ...(systemInstruction ? { systemInstruction } : {}),
           ...(options.signal ? { abortSignal: options.signal } : {}),

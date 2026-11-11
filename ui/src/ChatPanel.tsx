@@ -1,6 +1,10 @@
 /* AI 生成 By Peng.Guo */
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
-import { buildSupportedCommandHints } from '@app-config/command-hints';
+import {
+  buildSupportedCommandHints,
+  normalizeLeadingCommandSlash,
+  toSlashCommand,
+} from '@app-config/command-hints';
 import { appendToolResultsToLogs } from './log-tools';
 import { withJenkinsMarkdownLink } from './domain/deploy/jenkinsDeployDisplay';
 import {
@@ -31,7 +35,17 @@ import {
   type ReportCopyLlmContext,
 } from './domain/llm/reportCopyLeadLine';
 import { extractNovaUpgradeVerifyMarkdown } from './domain/workflow/novaUpgradeVerifyReport';
+import { resolveJiraChatListKind, type JiraChatListKind } from './domain/jira/jiraChatListKind';
 import { JiraBugListPanel } from './view/JiraBugListPanel';
+import { ChatInputContextMenu } from './view/ChatInputContextMenu';
+import {
+  buildUserMessageForLlm,
+  extractImagesFromClipboardItems,
+  fileToChatImageAttachment,
+  mergeChatImageAttachments,
+  toChatImageWirePayloads,
+  type ChatImageAttachment,
+} from './domain/chat/chatImageAttachment';
 
 type AgentTiming = { firstLLMMs?: number; tools?: { name: string; ms: number }[]; secondLLMMs?: number; tokenUsage?: { promptTokens?: number; completionTokens?: number } };
 type AgentResult = {
@@ -114,6 +128,21 @@ type CreateWeeklyReportPagePayload = {
   pageTitle?: string;
   targetUrl?: string;
 };
+type InsertWeeklyReportTaskPayload = {
+  success?: boolean;
+  skipped?: boolean;
+  error?: string;
+  message?: string;
+  featureName?: string;
+  owner?: string;
+  reviewer?: string;
+  quarter?: string;
+  weekRange?: string;
+  pageId?: string;
+  pageTitle?: string;
+  targetUrl?: string;
+  versionNumber?: number;
+};
 type KnowledgeCitation = {
   path?: string;
   score?: number;
@@ -173,6 +202,29 @@ type NpmPackageVersionsPayload = {
   registry?: string;
   packages?: NpmPackageVersionItem[];
   error?: string;
+};
+
+type GrafanaLogLinePayload = {
+  timestamp?: string;
+  timeText?: string;
+  line?: string;
+  service?: string;
+  namespace?: string;
+  pod?: string;
+  level?: string;
+};
+
+type GrafanaLogQueryPayload = {
+  success?: boolean;
+  error?: string;
+  help?: string;
+  logql?: string;
+  datasourceName?: string;
+  start?: string;
+  end?: string;
+  limit?: number;
+  total?: number;
+  lines?: GrafanaLogLinePayload[];
 };
 
 // AI 生成 By Peng.Guo：实时 Token 监控（仅展示后端 SSE 上报的真实 usage）
@@ -251,6 +303,7 @@ interface ChatPanelProps {
   onOpenCommandStats: () => void;
   onOpenMdToPdf: () => void;
   onOpenIntegrationTest: () => void;
+  onOpenGrafanaLogs: () => void;
   onOpenDomainEntry: () => void;
   onOpenKnowledgeDoc: (sourcePath: string) => void;
   /** 本地 Ollama / 外部 Gemini */
@@ -261,14 +314,21 @@ interface ChatPanelProps {
 }
 
 const QUICK_ACTIONS: Array<{ label: string; message: string }> = [
-  { label: '开始工作', message: '开始工作' },
-  { label: '开始工作（外部终端）', message: '开始工作，使用外部终端' },
-  { label: 'tun', message: 'tun' },
-  { label: '经办人bug', message: '经办人bug' },
-  { label: '经办人任务', message: '经办人任务' },
-  { label: '待办bug', message: '待办bug' },
-  { label: '处理中bug', message: '处理中bug' },
+  { label: '开始工作', message: '/开始工作' },
+  { label: '开始工作（外部终端）', message: '/开始工作，使用外部终端' },
+  { label: 'tun', message: '/tun' },
+  { label: '经办人bug', message: '/经办人bug' },
+  { label: '经办人任务', message: '/经办人任务' },
+  { label: '待办bug', message: '/待办bug' },
+  { label: '处理中bug', message: '/处理中bug' },
 ];
+
+/** Chat 强命令：仅 `/` 前缀才走前端分流 / Intent 命令通道（首字符「、」视为 `/`） */
+function spokenSlashCommand(msg: string): string | null {
+  const trimmed = normalizeLeadingCommandSlash((msg ?? '').trim());
+  if (!trimmed.startsWith('/')) return null;
+  return trimmed.slice(1).trimStart();
+}
 
 /** 合并菜单项：走 SSE 流式接口，每步实时写入 Logs */
 type MergeTaskItem = {
@@ -387,43 +447,12 @@ function shouldSuppressToolResultDisplay(toolResults?: unknown[]): boolean {
   });
 }
 
-function extractTodoBugsResult(toolResults?: unknown[]): JiraBugPayload | null {
+function extractJiraBugPayload(toolResults: unknown[] | undefined, kind: JiraChatListKind): JiraBugPayload | null {
   if (!Array.isArray(toolResults)) return null;
-  const row = toolResults.find(
-    (item) =>
-      (item as ToolResultItem | undefined)?.tool === 'search_todo_bugs' &&
-      (item as ToolResultItem | undefined)?.result,
-  ) as ToolResultItem | undefined;
-  if (!row || typeof row.result !== 'object' || row.result == null) return null;
-  const payload = row.result as JiraBugPayload;
-  if (!Array.isArray(payload.issues)) return null;
-  return payload;
-}
-
-function extractInProgressBugsResult(toolResults?: unknown[]): JiraBugPayload | null {
-  if (!Array.isArray(toolResults)) return null;
-  const row = toolResults.find(
-    (item) =>
-      (item as ToolResultItem | undefined)?.tool === 'search_in_progress_bugs' &&
-      (item as ToolResultItem | undefined)?.result,
-  ) as ToolResultItem | undefined;
-  if (!row || typeof row.result !== 'object' || row.result == null) return null;
-  const payload = row.result as JiraBugPayload;
-  if (!Array.isArray(payload.issues)) return null;
-  return payload;
-}
-
-function extractMyBugsResult(toolResults?: unknown[]): JiraBugPayload | null {
-  if (!Array.isArray(toolResults)) return null;
-  const row = toolResults.find(
-    (item) =>
-      ((item as ToolResultItem | undefined)?.tool === 'search_my_tasks' ||
-        (item as ToolResultItem | undefined)?.tool === 'search_assignee_bugs' ||
-        (item as ToolResultItem | undefined)?.tool === 'search_assignee_tasks' ||
-        (item as ToolResultItem | undefined)?.tool === 'search_weekly_done_tasks' ||
-        (item as ToolResultItem | undefined)?.tool === 'search_weekly_handoff_bugs') &&
-      (item as ToolResultItem | undefined)?.result
-  ) as ToolResultItem | undefined;
+  const row = toolResults.find((item) => {
+    const entry = item as ToolResultItem | undefined;
+    return resolveJiraChatListKind(entry?.tool) === kind && entry?.result;
+  }) as ToolResultItem | undefined;
   if (!row || typeof row.result !== 'object' || row.result == null) return null;
   const payload = row.result as JiraBugPayload;
   if (!Array.isArray(payload.issues)) return null;
@@ -472,6 +501,17 @@ function extractCreateWeeklyReportPageResult(toolResults?: unknown[]): CreateWee
   ) as ToolResultItem | undefined;
   if (!row || typeof row.result !== 'object' || row.result == null) return null;
   return row.result as CreateWeeklyReportPagePayload;
+}
+
+function extractInsertWeeklyReportTaskResult(toolResults?: unknown[]): InsertWeeklyReportTaskPayload | null {
+  if (!Array.isArray(toolResults)) return null;
+  const row = toolResults.find(
+    (item) =>
+      (item as ToolResultItem | undefined)?.tool === 'insert_weekly_report_task' &&
+      (item as ToolResultItem | undefined)?.result
+  ) as ToolResultItem | undefined;
+  if (!row || typeof row.result !== 'object' || row.result == null) return null;
+  return row.result as InsertWeeklyReportTaskPayload;
 }
 
 function extractKnowledgeBaseResult(toolResults?: unknown[]): KnowledgeBasePayload | null {
@@ -530,6 +570,42 @@ function extractNpmPackageVersionsResult(toolResults?: unknown[]): NpmPackageVer
   ) as ToolResultItem | undefined;
   if (!row || typeof row.result !== 'object' || row.result == null) return null;
   return row.result as NpmPackageVersionsPayload;
+}
+
+function extractGrafanaLogsResult(toolResults?: unknown[]): GrafanaLogQueryPayload | null {
+  if (!Array.isArray(toolResults)) return null;
+  const row = toolResults.find(
+    (item) =>
+      (item as ToolResultItem | undefined)?.tool === 'query_grafana_logs' &&
+      (item as ToolResultItem | undefined)?.result
+  ) as ToolResultItem | undefined;
+  if (!row || typeof row.result !== 'object' || row.result == null) return null;
+  return row.result as GrafanaLogQueryPayload;
+}
+
+type UpsourceNeedReviewPayload = {
+  success?: boolean;
+  pendingCount?: number;
+  totalMatched?: number;
+  reviews?: Array<{
+    reviewId?: string;
+    projectId?: string;
+    title?: string;
+    url?: string;
+    myState?: string;
+  }>;
+  error?: string;
+};
+
+function extractUpsourceNeedReviewResult(toolResults?: unknown[]): UpsourceNeedReviewPayload | null {
+  if (!Array.isArray(toolResults)) return null;
+  const row = toolResults.find(
+    (item) =>
+      (item as ToolResultItem | undefined)?.tool === 'list_upsource_need_review' &&
+      (item as ToolResultItem | undefined)?.result
+  ) as ToolResultItem | undefined;
+  if (!row || typeof row.result !== 'object' || row.result == null) return null;
+  return row.result as UpsourceNeedReviewPayload;
 }
 
 /* AI 生成 By Peng.Guo：Confluence 新版/表格粘贴优先写 text/html，纯文本槽位放 Wiki 作降级；HTML 顶部带与纯文本一致的首行说明 */
@@ -627,6 +703,198 @@ function renderToolResults(
   }
 
   // AI 生成 By Peng.Guo：npm Current Tags 多列表格
+  const upsourceNeedReview = extractUpsourceNeedReviewResult(toolResults);
+  if (upsourceNeedReview) {
+    const reviews = Array.isArray(upsourceNeedReview.reviews) ? upsourceNeedReview.reviews : [];
+    const pendingCount = upsourceNeedReview.pendingCount ?? reviews.length;
+    const stateLabel = (s?: string) => {
+      if (s === 'unread') return '未读';
+      if (s === 'read') return '已读未 Accept';
+      return s || '—';
+    };
+    return (
+      <div style={{ marginTop: 8 }}>
+        <div style={{ fontSize: 12, color: themeTokens.textSecondary, marginBottom: 6 }}>
+          {upsourceNeedReview.success === false
+            ? `Upsource 列表失败：${upsourceNeedReview.error || '未知错误'}`
+            : `需要我 Review：${pendingCount} 条`}
+        </div>
+        {reviews.length > 0 && (
+          <div
+            style={{
+              background: themeTokens.workspacePanelSubtleBackground,
+              borderRadius: 6,
+              border: `1px solid ${themeTokens.inputBorder}`,
+              padding: 8,
+              maxHeight: 480,
+              overflow: 'auto',
+              fontSize: 12,
+            }}
+          >
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: themeTokens.textSecondary }}>
+                  <th style={{ padding: '4px 6px' }}>Review</th>
+                  <th style={{ padding: '4px 6px' }}>标题</th>
+                  <th style={{ padding: '4px 6px', width: 88 }}>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reviews.map((r) => {
+                  const id = (r.reviewId || '').trim() || '—';
+                  const title = (r.title || '').trim() || '—';
+                  const url = (r.url || '').trim();
+                  return (
+                    <tr key={`${r.projectId || ''}:${id}`} style={{ borderTop: `1px solid ${themeTokens.inputBorder}` }}>
+                      <td style={{ padding: '6px', whiteSpace: 'nowrap', verticalAlign: 'top' }}>
+                        {url ? (
+                          <a href={url} target="_blank" rel="noreferrer" style={{ color: themeTokens.tabActiveBorder }}>
+                            {id}
+                          </a>
+                        ) : (
+                          id
+                        )}
+                      </td>
+                      <td style={{ padding: '6px', verticalAlign: 'top', wordBreak: 'break-word' }}>{title}</td>
+                      <td style={{ padding: '6px', verticalAlign: 'top', color: themeTokens.textSecondary }}>
+                        {stateLabel(r.myState)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const grafanaLogsResult = extractGrafanaLogsResult(toolResults);
+  if (grafanaLogsResult) {
+    const lines = Array.isArray(grafanaLogsResult.lines) ? grafanaLogsResult.lines : [];
+    const cellPad = '6px 8px';
+    const border = `1px solid ${themeTokens.inputBorder}`;
+    return (
+      <div style={{ marginTop: 8 }}>
+        <div
+          style={{
+            fontSize: 12,
+            color: grafanaLogsResult.success ? themeTokens.statusSuccess : themeTokens.statusError,
+            marginBottom: 6,
+          }}
+        >
+          {grafanaLogsResult.success ? 'Grafana 日志' : '查日志失败'}
+          {typeof grafanaLogsResult.total === 'number' ? (
+            <span style={{ color: themeTokens.textSecondary, marginLeft: 8 }}>共 {grafanaLogsResult.total} 条</span>
+          ) : null}
+          {grafanaLogsResult.datasourceName ? (
+            <span style={{ color: themeTokens.textSecondary, marginLeft: 8 }}>{grafanaLogsResult.datasourceName}</span>
+          ) : null}
+        </div>
+        {grafanaLogsResult.logql ? (
+          <div
+            style={{
+              fontSize: 11,
+              color: themeTokens.textSecondary,
+              marginBottom: 6,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+              wordBreak: 'break-all',
+            }}
+          >
+            {grafanaLogsResult.logql}
+            {grafanaLogsResult.start && grafanaLogsResult.end
+              ? ` · ${grafanaLogsResult.start} → ${grafanaLogsResult.end}`
+              : ''}
+          </div>
+        ) : null}
+        {grafanaLogsResult.error ? (
+          <div style={{ fontSize: 12, color: themeTokens.statusError, marginBottom: 6, whiteSpace: 'pre-wrap' }}>
+            {grafanaLogsResult.error}
+          </div>
+        ) : null}
+        {grafanaLogsResult.help ? (
+          <pre
+            style={{
+              fontSize: 11,
+              color: themeTokens.textSecondary,
+              margin: '0 0 8px',
+              whiteSpace: 'pre-wrap',
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+            }}
+          >
+            {grafanaLogsResult.help}
+          </pre>
+        ) : null}
+        {lines.length > 0 ? (
+          <div style={{ overflowX: 'auto', maxHeight: 420, overflowY: 'auto' }}>
+            <table
+              style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                fontSize: 12,
+                color: themeTokens.textPrimary,
+              }}
+            >
+              <thead>
+                <tr style={{ background: themeTokens.workspacePanelBackground }}>
+                  <th style={{ padding: cellPad, borderBottom: border, textAlign: 'left', whiteSpace: 'nowrap' }}>时间</th>
+                  <th style={{ padding: cellPad, borderBottom: border, textAlign: 'left' }}>级别</th>
+                  <th style={{ padding: cellPad, borderBottom: border, textAlign: 'left' }}>服务</th>
+                  <th style={{ padding: cellPad, borderBottom: border, textAlign: 'left' }}>内容</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((row, idx) => (
+                  <tr key={`${row.timestamp ?? ''}-${idx}`}>
+                    <td
+                      style={{
+                        padding: cellPad,
+                        borderBottom: border,
+                        whiteSpace: 'nowrap',
+                        color: themeTokens.textSecondary,
+                        verticalAlign: 'top',
+                      }}
+                    >
+                      {row.timeText || '—'}
+                    </td>
+                    <td style={{ padding: cellPad, borderBottom: border, verticalAlign: 'top', whiteSpace: 'nowrap' }}>
+                      {row.level || '—'}
+                    </td>
+                    <td
+                      style={{
+                        padding: cellPad,
+                        borderBottom: border,
+                        verticalAlign: 'top',
+                        maxWidth: 160,
+                        wordBreak: 'break-all',
+                        color: themeTokens.textSecondary,
+                      }}
+                      title={row.namespace ? `${row.namespace} / ${row.service ?? ''}` : row.service}
+                    >
+                      {row.service || '—'}
+                    </td>
+                    <td
+                      style={{
+                        padding: cellPad,
+                        borderBottom: border,
+                        verticalAlign: 'top',
+                        wordBreak: 'break-word',
+                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                        fontSize: 11,
+                      }}
+                    >
+                      {row.line || ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   const npmVersionsResult = extractNpmPackageVersionsResult(toolResults);
   if (npmVersionsResult) {
     const packages = Array.isArray(npmVersionsResult.packages) ? npmVersionsResult.packages : [];
@@ -1107,11 +1375,45 @@ function renderToolResults(
       </div>
     );
   }
-  const todoBugs = extractTodoBugsResult(toolResults);
+  const wikiInsertTask = extractInsertWeeklyReportTaskResult(toolResults);
+  if (wikiInsertTask && (wikiInsertTask.success !== undefined || wikiInsertTask.error || wikiInsertTask.skipped !== undefined)) {
+    const ok = wikiInsertTask.success === true;
+    const skipped = wikiInsertTask.skipped === true;
+    const title = !ok ? '周报插入任务失败' : skipped ? '特性已存在，未插入' : '已插入周报任务行';
+    const titleColor = !ok ? themeTokens.statusError : skipped ? themeTokens.textSecondary : themeTokens.statusSuccess;
+    return (
+      <div style={{ marginTop: 8, background: themeTokens.workspacePanelSubtleBackground, borderRadius: 6, border: `1px solid ${themeTokens.inputBorder}`, padding: 10 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: titleColor, marginBottom: 8 }}>{title}</div>
+        {wikiInsertTask.message ? (
+          <div style={{ fontSize: 12, color: themeTokens.textPrimary, marginBottom: 8, whiteSpace: 'pre-wrap' }}>{wikiInsertTask.message}</div>
+        ) : null}
+        {wikiInsertTask.error ? (
+          <div style={{ fontSize: 12, color: themeTokens.statusError, marginBottom: 8, whiteSpace: 'pre-wrap' }}>{wikiInsertTask.error}</div>
+        ) : null}
+        <div style={{ fontSize: 12, color: themeTokens.textSecondary, lineHeight: 1.6 }}>
+          {wikiInsertTask.featureName ? <div>特性：{wikiInsertTask.featureName}</div> : null}
+          {wikiInsertTask.owner ? <div>负责人：{wikiInsertTask.owner}</div> : null}
+          {wikiInsertTask.reviewer ? <div>reviewer：{wikiInsertTask.reviewer}</div> : null}
+          {wikiInsertTask.quarter ? <div>季度：{wikiInsertTask.quarter}</div> : null}
+          {wikiInsertTask.weekRange ? <div>周区间：{wikiInsertTask.weekRange}</div> : null}
+          {wikiInsertTask.pageId ? <div>pageId：{wikiInsertTask.pageId}</div> : null}
+          {wikiInsertTask.targetUrl ? (
+            <div style={{ marginTop: 6 }}>
+              页面：{' '}
+              <a href={wikiInsertTask.targetUrl} target="_blank" rel="noreferrer" style={{ color: themeTokens.tabActiveBorder }}>
+                打开
+              </a>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+  const todoBugs = extractJiraBugPayload(toolResults, 'todo');
   if (todoBugs) {
     return <JiraBugListPanel initial={todoBugs} themeTokens={themeTokens} apiBase={apiBase} refreshable />;
   }
-  const inProgressBugs = extractInProgressBugsResult(toolResults);
+  const inProgressBugs = extractJiraBugPayload(toolResults, 'inProgress');
   if (inProgressBugs) {
     return (
       <JiraBugListPanel
@@ -1123,7 +1425,19 @@ function renderToolResults(
       />
     );
   }
-  const myBugs = extractMyBugsResult(toolResults);
+  const assigneeTasks = extractJiraBugPayload(toolResults, 'assigneeTasks');
+  if (assigneeTasks) {
+    return (
+      <JiraBugListPanel
+        initial={assigneeTasks}
+        themeTokens={themeTokens}
+        apiBase={apiBase}
+        refreshable
+        listKind="assigneeTasks"
+      />
+    );
+  }
+  const myBugs = extractJiraBugPayload(toolResults, 'readonly');
   if (myBugs) {
     return <JiraBugListPanel initial={myBugs} themeTokens={themeTokens} />;
   }
@@ -1189,11 +1503,25 @@ function shouldShowToolProgressInFeedback(e: AgentToolProgressEvent): boolean {
   );
 }
 
-export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledgeBase, onOpenCommandStats, onOpenMdToPdf, onOpenIntegrationTest, onOpenDomainEntry, onOpenKnowledgeDoc, llmRuntimeMode, agentChatLlmBody, themeTokens }: ChatPanelProps) {
+export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledgeBase, onOpenCommandStats, onOpenMdToPdf, onOpenIntegrationTest, onOpenDomainEntry, onOpenGrafanaLogs, onOpenKnowledgeDoc, llmRuntimeMode, agentChatLlmBody, themeTokens }: ChatPanelProps) {
   const [input, setInput] = useState('');
+  const [pendingImages, setPendingImages] = useState<ChatImageAttachment[]>([]);
+  const [inputContextMenu, setInputContextMenu] = useState<{
+    x: number;
+    y: number;
+    canCut: boolean;
+    canCopy: boolean;
+  } | null>(null);
   const [inputHistory, setInputHistory] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string; toolResults?: unknown[] }>>([]);
+  const [messages, setMessages] = useState<
+    Array<{
+      role: 'user' | 'assistant';
+      content: string;
+      images?: Array<{ dataUrl: string; mimeType: string }>;
+      toolResults?: unknown[];
+    }>
+  >([]);
   const [currentModel, setCurrentModel] = useState<string>('');
   const [installedModels, setInstalledModels] = useState<string[]>([]);
   const [streamLive, setStreamLive] = useState<{ thinking: string; content: string } | null>(null);
@@ -1217,6 +1545,9 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
   const selectedChatModel = chatModelOptions.includes(currentModel) ? currentModel : '';
   const deployPollRef = useRef<{ stop: () => void } | null>(null);
   const inputWrapRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const pendingImagesRef = useRef<ChatImageAttachment[]>([]);
+  pendingImagesRef.current = pendingImages;
   const feedbackListRef = useRef<HTMLDivElement>(null);
   /** 工具内流式 Thinking/正文各自有 maxHeight+overflow，与外层聊天滚动分离，需单独跟到底 */
   const toolStreamThinkingPreRef = useRef<HTMLPreElement>(null);
@@ -1350,6 +1681,27 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
     if (showCompletion) document.addEventListener('click', onOutside);
     return () => document.removeEventListener('click', onOutside);
   }, [showCompletion]);
+
+  useEffect(() => {
+    if (!inputContextMenu) return;
+    const close = () => setInputContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('[data-testid="chat-input-context-menu"]')) return;
+      close();
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('scroll', close, true);
+    };
+  }, [inputContextMenu]);
 
   useEffect(() => {
     const el = feedbackListRef.current;
@@ -1657,97 +2009,236 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
       onOpenDomainEntry();
       addLog('已打开 MF 联调页签');
     }
+    const openGrafanaLogsToolResult = data.toolResults?.find(
+      (t): t is { tool: string; result?: { openGrafanaLogsPanel?: boolean } } =>
+        (t as { tool?: string }).tool === 'open_grafana_logs_panel' &&
+        (t as { result?: { openGrafanaLogsPanel?: boolean } }).result?.openGrafanaLogsPanel === true
+    );
+    if (openGrafanaLogsToolResult) {
+      onOpenGrafanaLogs();
+      addLog('已打开查日志页签');
+    }
     const mergeSteps = (mergeResult?.result?.steps as string[] | undefined);
     appendToolResultsToLogs(data.toolResults, addLog);
     if (Array.isArray(mergeSteps) && mergeSteps.length > 0) mergeSteps.forEach((step) => addLog(step));
     if (clearLoading) setLoading(false);
   };
 
-  const send = async (text: string) => {
-    const msg = text.trim();
-    if (!msg) return;
-    setInputHistory((prev) => {
-      const next = prev[prev.length - 1] === msg ? prev : [...prev, msg].slice(-INPUT_HISTORY_MAX);
-      if (next !== prev) persistInputHistory(next);
-      return next;
+  const flashTip = (message: string) => {
+    setTipMessage(message);
+    window.setTimeout(() => setTipMessage(''), 2800);
+  };
+
+  const appendPendingImagesFromFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    const built: ChatImageAttachment[] = [];
+    for (const file of files) {
+      const result = await fileToChatImageAttachment(file);
+      if (result.ok) built.push(result.attachment);
+      else flashTip(result.error);
+    }
+    if (built.length === 0) return;
+    setPendingImages((prev) => {
+      const merged = mergeChatImageAttachments(prev, built);
+      if (merged.skippedReason) flashTip(merged.skippedReason);
+      return merged.next;
     });
+  };
+
+  const insertTextAtCursor = (textToInsert: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setInput((prev) => prev + textToInsert);
+      return;
+    }
+    const start = el.selectionStart ?? input.length;
+    const end = el.selectionEnd ?? start;
+    const next = `${input.slice(0, start)}${textToInsert}${input.slice(end)}`;
+    setInput(normalizeLeadingCommandSlash(next));
+    requestAnimationFrame(() => {
+      const pos = start + textToInsert.length;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const handleInputCutOrCopy = async (mode: 'cut' | 'copy') => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? 0;
+    if (end <= start) return;
+    const selected = input.slice(start, end);
+    try {
+      await navigator.clipboard.writeText(selected);
+    } catch {
+      flashTip('无法写入剪贴板');
+      return;
+    }
+    if (mode === 'cut') {
+      const next = `${input.slice(0, start)}${input.slice(end)}`;
+      setInput(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(start, start);
+      });
+    }
+  };
+
+  const handleInputPasteFromMenu = async () => {
+    try {
+      if (typeof navigator.clipboard?.read === 'function') {
+        const items = await navigator.clipboard.read();
+        const files = await extractImagesFromClipboardItems(
+          items.flatMap((item) => item.types.map((type) => ({ type, getType: (t) => item.getType(t) })))
+        );
+        if (files.length > 0) {
+          await appendPendingImagesFromFiles(files);
+          return;
+        }
+      }
+      const text = await navigator.clipboard.readText();
+      if (text) insertTextAtCursor(text);
+    } catch {
+      flashTip('无法读取剪贴板，请使用 Cmd/Ctrl+V');
+    }
+  };
+
+  const send = async (text: string) => {
+    const imagesToSend = pendingImagesRef.current;
+    const displayText = text.trim();
+    const msg = buildUserMessageForLlm(displayText, imagesToSend.length > 0);
+    if (!msg) return;
+    if (displayText) {
+      setInputHistory((prev) => {
+        const next = prev[prev.length - 1] === displayText ? prev : [...prev, displayText].slice(-INPUT_HISTORY_MAX);
+        if (next !== prev) persistInputHistory(next);
+        return next;
+      });
+    }
     historyIndexRef.current = -1;
-    setMessages((prev) => [...prev, { role: 'user', content: msg }]);
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: 'user',
+        content: displayText,
+        ...(imagesToSend.length > 0
+          ? {
+              images: imagesToSend.map((img) => ({ dataUrl: img.dataUrl, mimeType: img.mimeType })),
+            }
+          : {}),
+      },
+    ]);
     setInput('');
+    setPendingImages([]);
+    setInputContextMenu(null);
     setLoading(true);
     setLiveTokenMetrics(null);
     addLog(`发送: ${msg}`);
-    if (isCompositeNovaMergeDeployMessage(msg)) {
-      // 明确跳过前端合并快捷分流，交给 Agent 复合编排工具执行
-      addLog('检测到复合流程口令，转交 Agent 执行串并行编排');
-    } else {
-    const mergeTask = resolveMergeTask(msg);
-      if (mergeTask) {
+    const spoken = spokenSlashCommand(msg);
+    if (spoken != null) {
+      if (isCompositeNovaMergeDeployMessage(spoken)) {
+        // 明确跳过前端合并快捷分流，交给 Agent 复合编排工具执行
+        addLog('检测到复合流程口令，转交 Agent 执行串并行编排');
+      } else {
+        const mergeTask = resolveMergeTask(spoken);
+        if (mergeTask) {
+          setLoading(false);
+          await executeMerge(mergeTask.path, mergeTask.label);
+          return;
+        }
+      }
+      if (isNovaPretestDeployMessage(spoken)) {
         setLoading(false);
-        await executeMerge(mergeTask.path, mergeTask.label);
+        await executeJenkinsDeployNovaPretest();
         return;
       }
-    }
-    if (isNovaPretestDeployMessage(msg)) {
-      setLoading(false);
-      await executeJenkinsDeployNovaPretest();
-      return;
-    }
-    if (msg === '添加私人知识库') {
-      setLoading(false);
-      onOpenKnowledgeBase();
-      addLog('已打开私人知识库页签');
-      setMessages((prev) => [...prev, { role: 'assistant', content: '已打开私人知识库页签，请选择目录并导入 Markdown 文档。' }]);
-      return;
-    }
-    if (msg === '统计常用指令') {
-      setLoading(false);
-      onOpenCommandStats();
-      addLog('已打开指令统计页签');
-      setMessages((prev) => [...prev, { role: 'assistant', content: '已打开指令统计页签，可查看柱状图、饼图与折线图。' }]);
-      return;
-    }
-    if (/^md生成pdf$/i.test(msg)) {
-      setLoading(false);
-      onOpenMdToPdf();
-      addLog('已打开 MD 生成 PDF 页签');
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', content: '已打开 MD 生成 PDF 页签：选择或上传 .md 文件，点击「生成」即可在本机下载目录输出 GitLab 风格 PDF。' },
-      ]);
-      return;
-    }
-    if (msg === '运行集成用例') {
-      setLoading(false);
-      onOpenIntegrationTest();
-      addLog('已打开运行集成用例页签');
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', content: '已打开运行集成用例页签：选择执行环境、远程或本地、勾选用例后点击「运行」，将在系统终端执行 Playwright。' },
-      ]);
-      return;
-    }
-    if (msg === '打开MF联调' || msg === 'MF联调') {
-      setLoading(false);
-      onOpenDomainEntry();
-      addLog('已打开 MF 联调页签');
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          content:
-            '已打开 MF 联调页签：选择环境后点「应用」，硬刷新业务页使 Domain Entry 生效（需安装 bridges/ccweb-desktop-bridge.user.js）。',
-        },
-      ]);
-      return;
-    }
-    if (/清除私人知识库|清空私人知识库/.test(msg)) {
-      const ok = window.confirm('确认清除私人知识库吗？将删除已导入文档，并清理已有知识库索引，且不可恢复。');
-      if (!ok) {
+      if (spoken === '添加私人知识库') {
         setLoading(false);
-        addLog('已取消清除私人知识库');
-        setMessages((prev) => [...prev, { role: 'assistant', content: '已取消清除私人知识库。' }]);
+        onOpenKnowledgeBase();
+        addLog('已打开私人知识库页签');
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', content: '已打开私人知识库页签，请选择目录并导入 Markdown 文档。' },
+        ]);
         return;
+      }
+      if (spoken === '统计常用指令') {
+        setLoading(false);
+        onOpenCommandStats();
+        addLog('已打开指令统计页签');
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', content: '已打开指令统计页签，可查看柱状图、饼图与折线图。' },
+        ]);
+        return;
+      }
+      if (/^md生成pdf$/i.test(spoken)) {
+        setLoading(false);
+        onOpenMdToPdf();
+        addLog('已打开 MD 生成 PDF 页签');
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content:
+              '已打开 MD 生成 PDF 页签：选择或上传 .md 文件，点击「生成」即可在本机下载目录输出 GitLab 风格 PDF。',
+          },
+        ]);
+        return;
+      }
+      if (spoken === '运行集成用例') {
+        setLoading(false);
+        onOpenIntegrationTest();
+        addLog('已打开运行集成用例页签');
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content:
+              '已打开运行集成用例页签：选择执行环境、远程或本地、勾选用例后点击「运行」，将在系统终端执行 Playwright。',
+          },
+        ]);
+        return;
+      }
+      if (spoken === '打开MF联调' || spoken === 'MF联调') {
+        setLoading(false);
+        onOpenDomainEntry();
+        addLog('已打开 MF 联调页签');
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content:
+              '已打开 MF 联调页签：选择环境后点「应用」，硬刷新业务页使 Domain Entry 生效（需安装 bridges/ccweb-desktop-bridge.user.js）。',
+          },
+        ]);
+        return;
+      }
+      if (/^查日志(?:\s|$)/.test(spoken)) {
+        setLoading(false);
+        onOpenGrafanaLogs();
+        addLog('已打开查日志页签');
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content:
+              '已打开查日志页签：选环境、时间、条数，粘贴 user_req_id，点「查询 GQL」即可拿到入参/出参。',
+          },
+        ]);
+        return;
+      }
+      if (/清除私人知识库|清空私人知识库/.test(spoken)) {
+        const ok = window.confirm(
+          '确认清除私人知识库吗？将删除已导入文档，并清理已有知识库索引，且不可恢复。'
+        );
+        if (!ok) {
+          setLoading(false);
+          addLog('已取消清除私人知识库');
+          setMessages((prev) => [...prev, { role: 'assistant', content: '已取消清除私人知识库。' }]);
+          return;
+        }
       }
     }
     chatAbortRef.current?.abort();
@@ -1926,7 +2417,10 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
           }
         },
       },
-        agentChatLlmBody ? { llm: agentChatLlmBody } : undefined
+        {
+          ...(agentChatLlmBody ? { llm: agentChatLlmBody } : {}),
+          ...(imagesToSend.length > 0 ? { images: toChatImageWirePayloads(imagesToSend) } : {}),
+        }
       );
     } catch (e) {
       if (streamFlushTimerRef.current) clearTimeout(streamFlushTimerRef.current);
@@ -1980,7 +2474,8 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
     source.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data) as { message?: string };
-        const msg = (data.message ?? '').trim();
+        // 远程口令来自 adc/Cursor 命令通道，统一补 / 走强命令
+        const msg = toSlashCommand((data.message ?? '').trim());
         if (msg) void run(msg);
       } catch {
         /* 忽略心跳或非 JSON */
@@ -2062,13 +2557,32 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
       >
         {messages.length === 0 && (
           <p style={{ color: themeTokens.textSecondary }}>
-            [Chat] 输入指令或点击上方快捷按钮，例如：开始工作、终端打开 react18、启动 mdf-ui、启动 base、升级集测react18的nova版本、打开 Jenkins、部署 nova
+            [Chat] 强命令以 / 开头，例如：/开始工作、/终端打开 react18、/启动 mdf-ui、/部署 nova；自然语言不加 /，直接交给 LLM
           </p>
         )}
         {messages.map((m, i) => (
           <div key={i} style={{ marginBottom: 12, color: themeTokens.textPrimary }}>
             <strong style={{ color: m.role === 'user' ? themeTokens.tabActiveBorder : themeTokens.accentButtonBackground }}>{m.role === 'user' ? 'You' : 'AI'}:</strong>{' '}
-            <LinkifiedText text={m.content} linkColor={themeTokens.tabActiveBorder} />
+            {m.content ? <LinkifiedText text={m.content} linkColor={themeTokens.tabActiveBorder} /> : null}
+            {m.images && m.images.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: m.content ? 8 : 4 }}>
+                {m.images.map((img, idx) => (
+                  <img
+                    key={`${i}-img-${idx}`}
+                    src={img.dataUrl}
+                    alt={`附件 ${idx + 1}`}
+                    style={{
+                      maxWidth: 220,
+                      maxHeight: 160,
+                      borderRadius: 8,
+                      border: `1px solid ${themeTokens.inputBorder}`,
+                      objectFit: 'contain',
+                      background: themeTokens.workspacePanelSubtleBackground,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
             {renderToolResults(
               m.toolResults,
               setTipMessage,
@@ -2375,14 +2889,68 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
         )}
       </div>
       <form
-        onSubmit={(e) => { e.preventDefault(); send(input); }}
+        onSubmit={(e) => { e.preventDefault(); void send(input); }}
         style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}
       >
         <div ref={inputWrapRef} style={{ flex: 1, position: 'relative' }}>
+          {pendingImages.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
+                marginBottom: 8,
+                padding: 8,
+                borderRadius: 6,
+                border: `1px solid ${themeTokens.inputBorder}`,
+                background: themeTokens.workspacePanelSubtleBackground,
+              }}
+            >
+              {pendingImages.map((img) => (
+                <div key={img.id} style={{ position: 'relative' }}>
+                  <img
+                    src={img.dataUrl}
+                    alt={img.name || '待发送图片'}
+                    style={{
+                      width: 72,
+                      height: 72,
+                      objectFit: 'cover',
+                      borderRadius: 8,
+                      border: `1px solid ${themeTokens.inputBorder}`,
+                      display: 'block',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    title="移除图片"
+                    onClick={() => setPendingImages((prev) => prev.filter((p) => p.id !== img.id))}
+                    style={{
+                      position: 'absolute',
+                      top: -6,
+                      right: -6,
+                      width: 18,
+                      height: 18,
+                      borderRadius: 999,
+                      border: 'none',
+                      background: '#111',
+                      color: '#fff',
+                      fontSize: 11,
+                      lineHeight: '18px',
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <textarea
+            ref={textareaRef}
             value={input}
             onChange={(e) => {
-              const v = e.target.value;
+              const v = normalizeLeadingCommandSlash(e.target.value);
               setInput(v);
               historyIndexRef.current = -1;
               const trim = v.trim();
@@ -2398,7 +2966,42 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
                 setShowCompletion(false);
               }
             }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              const el = textareaRef.current;
+              const start = el?.selectionStart ?? 0;
+              const end = el?.selectionEnd ?? 0;
+              const hasSelection = end > start;
+              setInputContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                canCut: hasSelection,
+                canCopy: hasSelection,
+              });
+            }}
+            onPaste={(e) => {
+              const items = e.clipboardData?.items;
+              if (!items || items.length === 0) return;
+              const files: File[] = [];
+              for (let i = 0; i < items.length; i += 1) {
+                const item = items[i];
+                if (item.kind === 'file' && item.type.startsWith('image/')) {
+                  const f = item.getAsFile();
+                  if (f) files.push(f);
+                }
+              }
+              if (files.length === 0) return;
+              e.preventDefault();
+              const plain = e.clipboardData.getData('text/plain');
+              if (plain) insertTextAtCursor(plain);
+              void appendPendingImagesFromFiles(files);
+            }}
             onKeyDown={(e) => {
+              if (e.key === 'Escape' && inputContextMenu) {
+                e.preventDefault();
+                setInputContextMenu(null);
+                return;
+              }
               if (showCompletion && completionList.length > 0) {
                 if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
                   e.preventDefault();
@@ -2451,10 +3054,10 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
               }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                if (input.trim()) send(input);
+                if (input.trim() || pendingImages.length > 0) void send(input);
               }
             }}
-            placeholder="输入指令...（Enter 发送，Shift+Enter 换行，↑↓ 切换历史，Tab 补全）"
+            placeholder="输入 /命令 或自然语言...（Enter 发送，Shift+Enter 换行，↑↓ 历史，Tab 补全）"
             rows={3}
             style={{
               width: '100%',
@@ -2593,7 +3196,7 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
             type="submit"
             title="发送"
             aria-label="发送"
-            disabled={loading || !input.trim()}
+            disabled={loading || (!input.trim() && pendingImages.length === 0)}
             style={{
               position: 'absolute',
               right: 10,
@@ -2606,10 +3209,10 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: loading || !input.trim() ? 'not-allowed' : 'pointer',
-              background: loading || !input.trim() ? '#a3a3a3' : '#111111',
+              cursor: loading || (!input.trim() && pendingImages.length === 0) ? 'not-allowed' : 'pointer',
+              background: loading || (!input.trim() && pendingImages.length === 0) ? '#a3a3a3' : '#111111',
               color: '#ffffff',
-              boxShadow: loading || !input.trim()
+              boxShadow: loading || (!input.trim() && pendingImages.length === 0)
                 ? 'none'
                 : '0 4px 10px rgba(0, 0, 0, 0.2), inset 0 0 0 1px rgba(255,255,255,0.08)',
               transition: 'all 0.15s ease',
@@ -2666,6 +3269,27 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
           )}
         </div>
       </form>
+      {inputContextMenu && (
+        <ChatInputContextMenu
+          x={inputContextMenu.x}
+          y={inputContextMenu.y}
+          canCut={inputContextMenu.canCut}
+          canCopy={inputContextMenu.canCopy}
+          themeTokens={themeTokens}
+          onCut={() => {
+            void handleInputCutOrCopy('cut');
+            setInputContextMenu(null);
+          }}
+          onCopy={() => {
+            void handleInputCutOrCopy('copy');
+            setInputContextMenu(null);
+          }}
+          onPaste={() => {
+            void handleInputPasteFromMenu();
+            setInputContextMenu(null);
+          }}
+        />
+      )}
     </section>
   );
 }

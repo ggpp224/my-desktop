@@ -4,6 +4,9 @@ export const DESKTOP_ONLY_TOOL_NAMES = new Set([
   'open_knowledge_base_manager',
   'open_command_stats',
   'open_md_to_pdf',
+  'open_integration_test_runner',
+  'open_domain_entry_panel',
+  'open_grafana_logs_panel',
   'open_terminal',
   'run_shell',
 ]);

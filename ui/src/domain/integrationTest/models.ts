@@ -73,3 +73,44 @@ export type IntegrationTestCommandPreview =
 export type IntegrationTestRunResponse =
   | { success: true; command: string; targets: string[] }
   | { success: false; error: string };
+
+export type IntegrationTestAccountSummary = {
+  id: string;
+  label: string;
+  testUser: string;
+  hasPassword: boolean;
+  portalBaseUrl: string;
+  appCode: string;
+  domainName: string;
+  bookCode: string;
+  envHint: string;
+  orgName: string;
+  bookName: string;
+  userName: string;
+  updatedAt: number;
+};
+
+export type IntegrationTestCurrentIdentity = {
+  env: string;
+  fileName: string;
+  testUser: string;
+  domainName: string;
+  bookCode: string;
+  appCode: string;
+  portalBaseUrl: string;
+  hasPassword: boolean;
+  fileExists: boolean;
+};
+
+export type IntegrationTestAccountsResponse = {
+  accounts: IntegrationTestAccountSummary[];
+  current: IntegrationTestCurrentIdentity | null;
+};
+
+export type IntegrationTestAccountMutateResult =
+  | { ok: true; account: IntegrationTestAccountSummary; message?: string }
+  | { ok: false; error: string; missing?: string[] };
+
+export type IntegrationTestAccountApplyResult =
+  | { ok: true; fileName: string; message: string; current: IntegrationTestCurrentIdentity }
+  | { ok: false; error: string };

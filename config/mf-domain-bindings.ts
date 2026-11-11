@@ -18,8 +18,13 @@ export interface IMfLocalBinding {
   /**
    * CDN 子路径模板，`$env` 会被替换为环境名。
    * 最终 URL：`${CDN_HOST}/${cdnTemplate.replace('$env', env)}/remoteEntry.js`
+   * 页面注册表里推不出模板时为空，改用 observedUrl。
    */
   cdnTemplate: string;
+  /**
+   * 页面观测到的 remoteEntry。仅当 cdnTemplate 为空时用于展示，换环境只替换路径中的环境段。
+   */
+  observedUrl?: string;
 }
 
 /** 默认静态资源主机（与现网 cloud.static.chanjet.com 对齐） */
@@ -82,7 +87,7 @@ export const MF_DOMAIN_BINDINGS: readonly IMfLocalBinding[] = [
   {
     mfDomain: 'ccwebscm',
     projectCode: 'scm',
-    defaultPort: 0,
+    defaultPort: 8110,
     kind: 'remote',
     cdnTemplate: 'saas-cc-web-scm/$env',
   },
@@ -131,9 +136,16 @@ export const MF_DOMAIN_BINDINGS: readonly IMfLocalBinding[] = [
   {
     mfDomain: 'appService',
     projectCode: 'cc-web2',
-    defaultPort: 0,
+    defaultPort: 8112,
     kind: 'remote',
     cdnTemplate: 'cc-front-biz-app-service/$env',
+  },
+  {
+    mfDomain: 'appServicePlus',
+    projectCode: 'app-service',
+    defaultPort: 8112,
+    kind: 'remote',
+    cdnTemplate: 'cc-front-biz-app-service-plus/$env',
   },
   {
     mfDomain: 'bireportdesigner',

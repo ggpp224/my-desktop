@@ -16,6 +16,7 @@ node_modules
 /runtime/tech-digest/
 /runtime/domain-entry/
 /runtime/embedded-workflow-sessions.json
+/runtime/integration-test-accounts.json
 storage/
 /ui/.npm-cache/
 /.npm-cache/

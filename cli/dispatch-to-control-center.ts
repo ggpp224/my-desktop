@@ -1,4 +1,5 @@
 /* AI 生成 By Peng.Guo */
+import { toSlashCommand } from '../config/command-hints.js';
 import { config } from '../config/default.js';
 
 export type DispatchResult =
@@ -52,7 +53,7 @@ export async function dispatchToControlCenter(message: string): Promise<Dispatch
     const res = await fetch(`${apiBase}/agent/remote-command`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ message: toSlashCommand(text) }),
       signal: AbortSignal.timeout(5000),
     });
     const body = (await res.json()) as {

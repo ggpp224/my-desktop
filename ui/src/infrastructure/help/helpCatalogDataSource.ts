@@ -1,8 +1,24 @@
 /* AI 生成 By Peng.Guo */
 import type { HelpCodebook, HelpCommandItem } from '../../domain/help/models';
 
+/** 帮助面板展示：Chat 强命令统一带 /；「顶部页签」类入口不加 / */
+function formatHelpCommand(command: string): string {
+  const text = (command ?? '').trim();
+  if (!text) return text;
+  if (text.includes('顶部页签')) return text;
+  if (/^打开 https/i.test(text) || text.includes('执行 xxx')) return text;
+  return text
+    .split(/\s*\/\s*/)
+    .map((part) => {
+      const p = part.trim();
+      if (!p) return p;
+      return p.startsWith('/') ? p : `/${p}`;
+    })
+    .join('、');
+}
+
 export function getHelpCommands(): HelpCommandItem[] {
-  return [
+  const items: HelpCommandItem[] = [
     {
       section: '快速开始',
       command: '统计常用指令',
@@ -17,7 +33,7 @@ export function getHelpCommands(): HelpCommandItem[] {
       section: '快速开始',
       command: '运行集成用例',
       description:
-        '打开运行集成用例页签：选择执行环境（.env.*）、远程或本地（LOCAL_REMOTES=1）、勾选 platform-front-integration-test 用例，在系统终端运行 Playwright',
+        '打开运行集成用例页签：选择执行环境（.env.*）、远程或本地（LOCAL_REMOTES=1）、粘贴调试助手文本管理账号并写回 env、勾选 platform-front-integration-test 用例，在系统终端运行 Playwright',
     },
     {
       section: '快速开始',
@@ -41,6 +57,17 @@ export function getHelpCommands(): HelpCommandItem[] {
       command: 'tun',
       description:
         '在系统终端启动 macostunmode（sing-box TUN）：cd 到 macostunmode 目录并 sudo ./macostunmode.sh；sudo 密码可在 .env 配置 MACOSTUNMODE_SUDO_PASSWORD',
+    },
+    {
+      section: '快速开始',
+      command: 'upsource need to review',
+      description: '列出需要我 Review 的 Upsource 条目（指派给我、仍 open、尚未 Accept），带可点击链接',
+    },
+    {
+      section: '快速开始',
+      command: '自动 upsource / 自动upsource / 自动接受upsource',
+      description:
+        '批量 Accept Upsource 中指派给当前用户、仍 open 且尚未 Accept 的 review（RPC updateParticipantInReview；鉴权可回退 Jira 账号）',
     },
     {
       section: '快速开始',
@@ -122,6 +149,12 @@ export function getHelpCommands(): HelpCommandItem[] {
     },
     {
       section: '浏览器 / Wiki',
+      command: '周报插入任务 / 周报插入任务 特性名',
+      description:
+        '在本周周报 wiki 表格插入一行特性任务（特性名可空；开始时间/提测时间/班车为空，负责人/reviewer 默认郭鹏/刘伟）；有名且同名已存在则跳过',
+    },
+    {
+      section: '浏览器 / Wiki',
       command: '写周报',
       description: '先查本周已完成任务，再生成可直接粘贴的 Markdown 周报内容',
     },
@@ -185,6 +218,7 @@ export function getHelpCommands(): HelpCommandItem[] {
       description: '通用意图：自动调用浏览器或 Shell 工具执行动作',
     },
   ];
+  return items.map((item) => ({ ...item, command: formatHelpCommand(item.command) }));
 }
 
 export function getHelpCodebook(): HelpCodebook {

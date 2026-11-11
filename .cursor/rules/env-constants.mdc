@@ -38,18 +38,37 @@ alwaysApply: false
 | `API_PORT` | 本应用 API 端口（**勿用 `PORT`**，cc-web cjet dev 会读 `PORT` 抢端口） | `41738` |
 | `SHELL_CWD` | Shell 工具允许的工作目录 | 空则用 `process.cwd()` |
 | `MD_PDF_OUTPUT_DIR` | MD → PDF 输出目录 | 空则用本机下载目录（`~/Downloads`） |
+| `INTEGRATION_TEST_PROJECT_PATH` | 「运行集成用例」：platform-front-integration-test 仓库绝对路径（读取 `.env.*` 环境与 `tests/browser` 用例） | 留空则页签提示未配置 |
 | `MACOSTUNMODE_DIR` | 「tun」指令：macostunmode 控制器目录 | 空则用仓库根目录下 `macostunmode` |
 | `MACOSTUNMODE_SUDO_PASSWORD` | 「tun」指令：sudo 密码；留空则在系统终端手动输入 | 留空 |
 | `JENKINS_BASE_URL` | Jenkins 根地址 | `https://jenkins.rd.chanjet.com/` |
 | `JENKINS_USERNAME` | Jenkins Basic 认证用户名 | - |
 | `JENKINS_TOKEN` | Jenkins API Token（Basic 密码） | - |
 | `NPM_REGISTRY_URL` | 「获取npm包版本」查询的 npm registry | `https://npmmirror.rd.chanjet.com` |
+| `UPSOURCE_BASE_URL` | Upsource 根地址（「自动 upsource」） | `https://review.rd.chanjet.com` |
+| `UPSOURCE_USERNAME` / `UPSOURCE_PASSWORD` | Upsource Basic 认证；留空回退 `JIRA_USERNAME` / `JIRA_PASSWORD` | 留空 |
+| `UPSOURCE_ACCEPT_QUERY` | 批量 Accept 的 getReviews 查询 | `state: open and reviewer: me` |
+| `UPSOURCE_ACCEPT_PAGE_SIZE` | getReviews 分页大小 | `100` |
+| `WIKI_BASE_URL` | Wiki/Confluence 根地址 | `https://wiki2.rd.chanjet.com` |
+| `WIKI_WEEKLY_SPACE_NAME` | 周报空间名 | `低代码单据前端空间` |
+| `WIKI_WEEKLY_ROOT_PAGE_ID` | 周报根节点 pageId | `405143687` |
+| `WIKI_TOKEN` / `WIKI_AUTH_SCHEME` | Wiki REST 鉴权 | Bearer |
+| `WIKI_WEEKLY_TASK_OWNER` | 「周报插入任务」默认负责人 | `郭鹏` |
+| `WIKI_WEEKLY_TASK_REVIEWER` | 「周报插入任务」默认 reviewer | `刘伟` |
+| `GRAFANA_MCP_URL` | Grafana MCP streamable-http 地址（「查日志」） | `https://inte-grafana-mcp.chanjet.com.cn/mcp-servers/grafana-mcp/mcp` |
+| `GRAFANA_MCP_TOKEN` | Grafana MCP Bearer Token（向魏武申请；勿提交） | 留空 |
+| `GRAFANA_MCP_TIMEOUT_MS` | MCP 单次请求超时（毫秒） | `60000` |
+| `GRAFANA_LOKI_DATASOURCE_UID` | 默认 Loki datasource uid | `efjn3gugk7shsc` |
+| `GRAFANA_LOG_DEFAULT_NAMESPACE` | 关键字查询未写 namespace 时的默认 k8s 命名空间 | `hsy-inte1` |
+| `GRAFANA_LOG_DEFAULT_HOURS` / `GRAFANA_LOG_DEFAULT_LIMIT` | 默认回溯小时数 / 条数上限 | `1` / `50` |
 | `JIRA_BASE_URL` / `JIRA_USERNAME` / `JIRA_PASSWORD` | Jira 8.8 Basic 认证 | - |
 | `JIRA_SUBMIT_TEST_TRANSITION_NAME` | 列表一键提测工作流名称 | `提测` |
 | `JIRA_SUBMIT_TEST_CAN_GRAYSCALE` | 一键提测「能否灰度」选项文案 | `能` |
 | `JIRA_SUBMIT_TEST_MODIFICATION_TEMPLATE` | 修改点模板（`{摘要}` 占位） | `修复：{摘要}` |
 | `JIRA_SUBMIT_TEST_SCOPE_TEMPLATE` | 测试范围建议模板 | `验证：{摘要}` |
 | `JIRA_SUBMIT_TEST_DEFECT_CAUSE` | 可选缺陷原因选项；不匹配则跳过 | 留空 |
+| `JIRA_CLOSE_ISSUE_TRANSITION_NAME` | 列表一键关闭工作流名称 | `关闭问题` |
+| `JIRA_CLOSE_ISSUE_RESOLUTION` | 一键关闭「解决结果」选项文案 | `修复` |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | 外部 Gemini 鉴权（与 A2UI 一致）；未在 UI 传 Key 时由 `agent/gemini-client.ts` 经 `@google/genai` 读取 | `export GEMINI_API_KEY=...` |
 | `GEMINI_DEFAULT_MODEL` | 外部 Gemini 默认模型 ID（UI 未指定 model 时与后端 fallback 一致） | `gemini-3.1-flash-lite` |
 | `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` | 可选：访问 Google 时代理。`http(s)://` 走 undici `ProxyAgent`；**`socks5://` / `socks5h://`** 走 `fetch-socks`（undici 不支持 socks URL） | 例：`http://127.0.0.1:7890` 或 `socks5h://127.0.0.1:1081` |
@@ -68,15 +87,17 @@ alwaysApply: false
 
 | 变量 | 用途 |
 |------|------|
-| `JENKINS_DEFAULT_BRANCH_PRETEST` | 预发/测试线项目部署默认分支（如 test-260423） |
-| `JENKINS_DEFAULT_BRANCH_NOVA` | Nova 项目部署默认分支（如 test） |
+| `JENKINS_DEFAULT_BRANCH_PRETEST` | 预发/测试线项目部署默认分支（如 test-260922） |
+| `JENKINS_DEFAULT_BRANCH_NOVA` | nova / nova-next 部署默认分支（如 test-260922） |
+| `JENKINS_DEFAULT_BRANCH_MDF` | mdf-ui / mdf-biz / mdf-report 部署默认分支（如 test） |
 
 ## 三、合并目标分支（config/projects.ts → merge 接口）
 
 | 变量 | 用途 |
 |------|------|
 | `MERGE_TARGET_BRANCH_PRETEST` | 预发线项目合并目标分支 |
-| `MERGE_TARGET_BRANCH_NOVA` | Nova 项目合并目标分支 |
+| `MERGE_TARGET_BRANCH_NOVA` | nova / nova-next 合并目标分支（如 test-260922） |
+| `MERGE_TARGET_BRANCH_MDF` | mdf-ui / mdf-biz / mdf-report 合并目标分支（如 test） |
 
 ## 四、Jenkins 任务名（config/projects.ts，与 Jenkins /job/ 后一致）
 
@@ -108,10 +129,12 @@ alwaysApply: false
 | 变量 | 用途 |
 |------|------|
 | `PROJECT_DEV_CMD_MDF_UI` | mdf-ui 的「启动 mdf-ui」命令，默认 `yarn w` |
+| `PROJECT_DEV_CMD_MDF` | mdf 的「启动 mdf」命令，默认 `yarn w` |
+| `PROJECT_DEV_CMD_MDF_UI_WEB` | mdf-ui-web 的「启动 mdf-ui-web」命令，默认 `yarn w` |
 | `PROJECT_DEV_CMD_MDF_BIZ` | mdf-biz 的「启动 mdf-biz」命令，默认 `yarn w` |
 | `PROJECT_DEV_CMD_MDF_REPORT` | mdf-report 的「启动 mdf-report」命令，默认 `pnpm run dev` |
 
-未配置时，工作流外项目默认 `yarn dev`；mdf-ui / mdf-biz 在 `config/projects.ts` 中已默认 `yarn w`；mdf-report 默认 `pnpm run dev`。
+未配置时，工作流外项目默认 `yarn dev`；mdf / mdf-ui / mdf-ui-web / mdf-biz 在 `config/projects.ts` 中已默认 `yarn w`；mdf-report 默认 `pnpm run dev`。
 
 ## 使用约定
 

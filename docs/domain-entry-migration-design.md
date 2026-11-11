@@ -439,7 +439,9 @@ async function tryLoadDesktopOverrides() {
 | voucher-common | cc-web2 | 8075 | shell |
 | React18App | react18 | 8100 | remote |
 | metapage | metapage | （配置） | remote |
-| ccwebscm | scm | （配置） | remote |
+| ccwebscm | scm | 8110 | remote |
+| appService | cc-web2 | 8112 | remote |
+| appServicePlus | app-service | 8112 | remote |
 | … | … | … | … |
 
 工作流增强建议：

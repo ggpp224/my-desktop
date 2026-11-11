@@ -41,6 +41,8 @@ export interface IMfLocalBinding {
   defaultPort: number;
   kind: 'shell' | 'remote';
   cdnTemplate: string;
+  /** 推不出 CDN 模板时的页面观测 URL */
+  observedUrl?: string;
 }
 
 export interface IDomainEntryPageConfig {

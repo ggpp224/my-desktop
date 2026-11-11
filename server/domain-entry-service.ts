@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { getMfDomainBindings } from '../config/mf-domain-bindings.js';
+import { getMfDomainBindings, type IMfLocalBinding } from '../config/mf-domain-bindings.js';
 import type {
   IDomainEntryPageConfig,
   ICompileDomainEntryParams,
@@ -19,6 +19,10 @@ import {
   DEFAULT_CJET_PROXY_IP,
   MF_CONTEXT_ENVS,
 } from '../tools/domain-entry/profile-compiler.js';
+import {
+  mergeDomainCatalog,
+  normalizeDomainRegistry,
+} from '../tools/domain-entry/domain-catalog.js';
 import {
   DOMAIN_ENTRY_STORAGE_KEY,
   pageConfigToContextProfile,
@@ -90,6 +94,8 @@ export interface IDomainEntryPageEcho {
   contextEnv: string;
   config: IDomainEntryPageConfig;
   profile: IContextDomainEntryProfile;
+  /** 页面 __Domain_Entries__ 快照；不参与同步指纹 */
+  registry?: Record<string, string>;
   pageHost?: string;
   updatedAt: string;
 }
@@ -252,8 +258,9 @@ export async function saveContextProfile(
   const contextEnv = String(input.contextEnv || '').trim() as MfEnvId;
   if (!contextEnv) throw new Error('缺少 contextEnv');
   const profile = normalizeContextProfile(contextEnv, input);
-  // 校验可编译
-  compileContextProfile(profile);
+  const bindings = await bindingsForContext(contextEnv);
+  // 校验可编译（含页面注册表发现的域）
+  compileContextProfile(profile, bindings);
   const store = await getDomainEntryStore();
   store.profiles[contextEnv] = profile;
   await saveStore(store);
@@ -261,8 +268,14 @@ export async function saveContextProfile(
   return profile;
 }
 
-export function listDomainEntryBindings() {
-  return getMfDomainBindings().map((b) => ({ ...b }));
+export async function listDomainEntryBindings(contextEnv?: string): Promise<IMfLocalBinding[]> {
+  return bindingsForContext(String(contextEnv || '').trim());
+}
+
+async function bindingsForContext(contextEnv: string): Promise<IMfLocalBinding[]> {
+  if (!contextEnv) return getMfDomainBindings().map((b) => ({ ...b }));
+  const echo = await getPageEcho(contextEnv);
+  return mergeDomainCatalog(getMfDomainBindings(), echo?.registry);
 }
 
 export function listDomainEntryEnvs(): readonly MfEnvId[] {
@@ -282,14 +295,16 @@ export async function applyShellLocalForContext(
     enable: true,
     sources: buildShellLocalSources(),
   });
-  return { profile, bootstrap: contextProfileToPageConfig(profile) };
+  const bindings = await bindingsForContext(contextEnv);
+  return { profile, bootstrap: contextProfileToPageConfig(profile, bindings) };
 }
 
 export async function resetContextProfile(
   contextEnv: MfEnvId
 ): Promise<{ profile: IContextDomainEntryProfile; bootstrap: IDomainEntryPageConfig }> {
   const profile = await saveContextProfile(createEmptyContextProfile(contextEnv));
-  return { profile, bootstrap: contextProfileToPageConfig(profile) };
+  const bindings = await bindingsForContext(contextEnv);
+  return { profile, bootstrap: contextProfileToPageConfig(profile, bindings) };
 }
 
 export async function exportPageConfig(contextEnv?: MfEnvId): Promise<{
@@ -299,10 +314,11 @@ export async function exportPageConfig(contextEnv?: MfEnvId): Promise<{
 }> {
   const env = (contextEnv || 'local') as MfEnvId;
   const profile = await getContextProfile(env);
+  const bindings = await bindingsForContext(env);
   return {
     key: DOMAIN_ENTRY_STORAGE_KEY,
     contextEnv: env,
-    config: contextProfileToPageConfig(profile),
+    config: contextProfileToPageConfig(profile, bindings),
   };
 }
 
@@ -316,7 +332,8 @@ export async function getDomainEntryBootstrap(contextEnv?: string): Promise<IDom
     return { enable: false, current: 'local', domainEntry: {} };
   }
   const profile = await getContextProfile(env as MfEnvId);
-  const cfg = contextProfileToPageConfig(profile);
+  const bindings = await bindingsForContext(env);
+  const cfg = contextProfileToPageConfig(profile, bindings);
   return { ...cfg, updatedAt: profile.updatedAt };
 }
 
@@ -359,6 +376,7 @@ export async function savePageEcho(input: {
   contextEnv: string;
   config: IDomainEntryPageConfig;
   pageHost?: string;
+  registry?: Record<string, string>;
 }): Promise<IDomainEntryPageEcho> {
   const contextEnv = String(input.contextEnv || '').trim();
   if (!contextEnv) throw new Error('缺少 contextEnv');
@@ -370,14 +388,19 @@ export async function savePageEcho(input: {
   };
   const store = await readPageEchoStore();
   const prev = store[contextEnv];
-  // 内容未变则不刷新 updatedAt，避免桥接回传把桌面推送判定挤掉
+  // 内容未变则不刷新 updatedAt，避免桥接回传把桌面推送判定挤掉。
+  // registry 不进指纹：仅注册表变化不得抬时间戳。
   const same =
     prev && fingerprintPageConfig(prev.config) === fingerprintPageConfig(normalized);
+  const incomingRegistry = normalizeDomainRegistry(input.registry);
+  const registry =
+    Object.keys(incomingRegistry).length > 0 ? incomingRegistry : prev?.registry;
   const profile = pageConfigToContextProfile(contextEnv, normalized);
   const echo: IDomainEntryPageEcho = {
     contextEnv,
     config: normalized,
     profile,
+    registry,
     pageHost: input.pageHost ? String(input.pageHost) : prev?.pageHost,
     updatedAt: same && prev ? prev.updatedAt : nowIso(),
   };
@@ -477,20 +500,21 @@ export async function resolveContextEcho(contextEnv: MfEnvId): Promise<{
 }> {
   const stored = await getContextProfile(contextEnv);
   const echo = await getPageEcho(contextEnv);
+  const bindings = mergeDomainCatalog(getMfDomainBindings(), echo?.registry);
   const pageNewer = Boolean(echo && timeMs(echo.updatedAt) > timeMs(stored.updatedAt));
   const pageHasOverrides = Boolean(echo && Object.keys(echo.profile?.sources || {}).length > 0);
 
   if (echo && pageHasOverrides && (pageNewer || !stored.enable || !stored.updatedAt)) {
     return {
       profile: { ...echo.profile, contextEnv },
-      overrides: compileContextProfile({ ...echo.profile, contextEnv }),
+      overrides: compileContextProfile({ ...echo.profile, contextEnv }, bindings),
       fromPage: true,
       pageUpdatedAt: echo.updatedAt,
     };
   }
   return {
     profile: stored,
-    overrides: compileContextProfile(stored),
+    overrides: compileContextProfile(stored, bindings),
     fromPage: false,
   };
 }
@@ -522,7 +546,8 @@ export async function resolveLiveSync(contextEnv: string): Promise<IDomainEntryL
   await migrateDistRuntimeIfNeeded();
   const stored = await getContextProfile(env);
   const echo = await getPageEcho(env);
-  const base = contextProfileToPageConfig(stored);
+  const bindings = mergeDomainCatalog(getMfDomainBindings(), echo?.registry);
+  const base = contextProfileToPageConfig(stored, bindings);
   const hasOverrides = hasOverrideSources(stored.sources) || Boolean(base.enable);
   const debugOn = hasDebugFlags(stored) || hasDebugFlags(base);
   const config: IDomainEntryPageConfig = {
@@ -622,7 +647,8 @@ export async function waitForLiveSync(
   });
 }
 
-/** 预览某 context 编译出的 overrides */
-export function previewContextOverrides(profile: IContextDomainEntryProfile) {
-  return compileContextProfile(profile);
+/** 预览某 context 编译出的 overrides（含页面注册表发现的域） */
+export async function previewContextOverrides(profile: IContextDomainEntryProfile) {
+  const bindings = await bindingsForContext(profile.contextEnv);
+  return compileContextProfile(profile, bindings);
 }

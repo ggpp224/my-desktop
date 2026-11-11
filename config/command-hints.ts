@@ -3,6 +3,7 @@
  * 聊天输入提示列表（含流程内单步、同义说法，便于补全）。
  * 侧栏「Workflow（N）」计数见 command-capability-catalog（仅独立指令）。
  * 无 Node/Agent 依赖，可供 Vite 前端与 Node 后端共用。
+ * 对外补全统一带 `/` 前缀（强命令契约）；catalog label 本身仍无 `/`。
  */
 import { COMMAND_CATALOG_EXACT_LABELS } from './command-catalog.js';
 
@@ -24,7 +25,7 @@ const WORKFLOW_EXEC_HINTS = [
   '升级集测react18的mdf-report版本',
 ] as const;
 
-/** 固定口令（与 command-catalog 同源） */
+/** 固定口令（与 command-catalog 同源，无 `/`） */
 export const FIXED_COMMAND_HINTS = COMMAND_CATALOG_EXACT_LABELS;
 
 export const MERGE_PRETEST_HINTS: Record<string, readonly string[]> = {
@@ -33,6 +34,29 @@ export const MERGE_PRETEST_HINTS: Record<string, readonly string[]> = {
 };
 
 export const DEPLOY_PRETEST_HINTS = ['部署 nova 集测', '部署nova集测'] as const;
+
+/**
+ * 中文输入法下 `/` 键常出全角顿号「、」。
+ * 仅当首字符为「、」时转为半角 `/`，便于触发强命令与补全。
+ */
+export function normalizeLeadingCommandSlash(raw: string): string {
+  const text = raw ?? '';
+  if (text.startsWith('、')) return `/${text.slice(1)}`;
+  return text;
+}
+
+/** 补全/展示用：确保以单个 `/` 开头 */
+export function toSlashCommand(spoken: string): string {
+  const text = normalizeLeadingCommandSlash((spoken ?? '').trim());
+  if (!text) return '';
+  return text.startsWith('/') ? text : `/${text}`;
+}
+
+/** 从补全项或用户输入剥掉一个前导 `/`，得到 catalog/adc 用的裸口令 */
+export function stripSlashCommand(raw: string): string {
+  const text = normalizeLeadingCommandSlash((raw ?? '').trim());
+  return text.startsWith('/') ? text.slice(1).trimStart() : text;
+}
 
 export function buildSupportedCommandHints(
   projects: ProjectCapabilityInput[],
@@ -71,7 +95,7 @@ export function buildSupportedCommandHints(
   const deployPretestHints = jenkinsCodes.includes('nova') ? [...DEPLOY_PRETEST_HINTS] : [];
   const openProjectTerminalHints = allCodes.map((code) => `终端打开 ${code}`);
 
-  return Array.from(
+  const bare = Array.from(
     new Set([
       ...FIXED_COMMAND_HINTS,
       ...WORKFLOW_EXEC_HINTS,
@@ -83,7 +107,9 @@ export function buildSupportedCommandHints(
       ...closeIdeHints,
       ...mergeHints,
       ...openProjectTerminalHints,
-      ...extra.filter((h) => h.trim()),
+      ...extra.map((h) => stripSlashCommand(h)).filter((h) => h.trim()),
     ])
   );
+
+  return bare.map(toSlashCommand);
 }

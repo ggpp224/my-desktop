@@ -22,7 +22,7 @@ function filterToolsByNames(names: readonly string[]): AgentToolDefinition[] {
 export type AgentToolScope = {
   tools: AgentToolDefinition[];
   /** 供日志/debug */
-  mode: 'direct' | 'knowledge' | 'llm-full' | 'llm-scoped' | 'llm-no-terminal';
+  mode: 'direct' | 'knowledge' | 'unresolved' | 'llm-full' | 'llm-scoped' | 'llm-no-terminal';
 };
 
 export function resolveToolsFromIntent(intent: ResolvedIntent, userMessage: string): AgentToolScope {
@@ -31,6 +31,9 @@ export function resolveToolsFromIntent(intent: ResolvedIntent, userMessage: stri
   }
   if (intent.kind === 'knowledge') {
     return { tools: [], mode: 'knowledge' };
+  }
+  if (intent.kind === 'unresolved') {
+    return { tools: [], mode: 'unresolved' };
   }
   if (intent.llmPolicy === 'no-terminal' || isCloudEnvOpenIntent(userMessage)) {
     return {

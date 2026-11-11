@@ -4,7 +4,13 @@
  */
 
 import { toolsSchema } from '../agent/tools-schema.js';
-import { DEPLOY_PRETEST_HINTS, FIXED_COMMAND_HINTS, MERGE_PRETEST_HINTS, type ProjectCapabilityInput } from './command-hints.js';
+import {
+  DEPLOY_PRETEST_HINTS,
+  FIXED_COMMAND_HINTS,
+  MERGE_PRETEST_HINTS,
+  toSlashCommand,
+  type ProjectCapabilityInput,
+} from './command-hints.js';
 import { getAllWorkflowTaskKeys } from './workflow-task-registry.js';
 import { getWorkflowCatalog } from './workflow-catalog.js';
 
@@ -60,8 +66,8 @@ export function buildCommandCapabilityDetail(projects: ProjectCapabilityInput[])
   const fixedSection: CommandCapabilitySection = {
     key: 'fixed',
     title: '固定口令',
-    description: '与聊天输入直接对应的独立指令',
-    items: FIXED_COMMAND_HINTS.map((label) => item(label)),
+    description: '与聊天输入直接对应的独立指令（须 / 前缀）',
+    items: FIXED_COMMAND_HINTS.map((label) => item(toSlashCommand(label))),
   };
 
   const jsonWorkflowSection: CommandCapabilitySection = {
@@ -85,54 +91,59 @@ export function buildCommandCapabilityDetail(projects: ProjectCapabilityInput[])
   };
 
   const deployPretestItems = jenkinsCodes.includes('nova')
-    ? DEPLOY_PRETEST_HINTS.map((label) => item(label))
+    ? DEPLOY_PRETEST_HINTS.map((label) => item(toSlashCommand(label)))
     : [];
 
   const deploySection: CommandCapabilitySection = {
     key: 'deploy',
     title: 'Jenkins 部署',
-    items: [...jenkinsCodes.map((code) => item(`部署 ${code}`)), ...deployPretestItems],
+    items: [
+      ...jenkinsCodes.map((code) => item(toSlashCommand(`部署 ${code}`))),
+      ...deployPretestItems,
+    ],
   };
 
   const mergeSection: CommandCapabilitySection = {
     key: 'merge',
     title: '代码合并',
     items: [
-      ...mergeCodes.map((code) => item(`合并 ${code}`)),
-      ...mergeCodes.flatMap((code) => (MERGE_PRETEST_HINTS[code] ?? []).map((label) => item(label))),
+      ...mergeCodes.map((code) => item(toSlashCommand(`合并 ${code}`))),
+      ...mergeCodes.flatMap((code) =>
+        (MERGE_PRETEST_HINTS[code] ?? []).map((label) => item(toSlashCommand(label)))
+      ),
     ],
   };
 
   const terminalSection: CommandCapabilitySection = {
     key: 'terminal',
     title: '内嵌终端',
-    items: allCodes.map((code) => item(`终端打开 ${code}`)),
+    items: allCodes.map((code) => item(toSlashCommand(`终端打开 ${code}`))),
   };
 
   const ideOpenSection: CommandCapabilitySection = {
     key: 'ide-open',
     title: '用 IDE 打开项目',
     description: 'ws / cursor / code 等多种说法合并为每项目 1 条',
-    items: allCodes.map((code) => item(`用 IDE 打开 ${code}`)),
+    items: allCodes.map((code) => item(toSlashCommand(`用 IDE 打开 ${code}`))),
   };
 
   const ideCloseSection: CommandCapabilitySection = {
     key: 'ide-close',
     title: '关闭 IDE 中的项目',
-    items: allCodes.map((code) => item(`关闭 IDE 中的 ${code}`)),
+    items: allCodes.map((code) => item(toSlashCommand(`关闭 IDE 中的 ${code}`))),
   };
 
   const jenkinsOpenSection: CommandCapabilitySection = {
     key: 'jenkins-open',
     title: '打开 Jenkins 任务页',
-    items: jenkinsCodes.map((code) => item(`打开 Jenkins 的 ${code}`)),
+    items: jenkinsCodes.map((code) => item(toSlashCommand(`打开 Jenkins 的 ${code}`))),
   };
 
   const startDevSection: CommandCapabilitySection = {
     key: 'start-dev',
     title: '启动开发项目',
     description: '不在 start-work / standalone 工作流步骤中的项目',
-    items: externalStartCodes.map((code) => item(`启动 ${code}`)),
+    items: externalStartCodes.map((code) => item(toSlashCommand(`启动 ${code}`))),
   };
 
   const sections = [

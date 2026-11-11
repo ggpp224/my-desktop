@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ccweb-desktop-bridge
 // @namespace    ai-dev-control-center
-// @version      1.8.10
+// @version      1.8.11
 // @description  桌面 MF 联调 → Domain Entry LS（启用桥接开关；安装助手；API 代理）
 // @author       AI Dev Control Center
 // @run-at       document-end
@@ -31,6 +31,7 @@
  * v1.8.8：安装助手外部开关 → LS ccweb-helper-enable（键存在=外部管控；未写键者走页面原逻辑）。
  * v1.8.9：仅调试开关、无 MF 覆盖时不写空 domainEntry:{}，避免助手 DomainEntries 列表被清空。
  * v1.8.10：bridgeEnable 默认 true；关闭后不写入 domain-debug / 代理 / 助手开关，便于只用 cc-helper。
+ * v1.8.11：回传页面 __Domain_Entries__（registry），桌面 MF 表补齐未写入静态绑定的域。
  */
 (function () {
   'use strict';
@@ -49,7 +50,7 @@
   /** 本地 node 默认端口（cpxy 目标 env） */
   var DEFAULT_NODE_PORT = 7001;
   var API_BASE = 'http://127.0.0.1:41738';
-  var BRIDGE_VERSION = '1.8.10';
+  var BRIDGE_VERSION = '1.8.11';
   // 尽早打标：即便后续 GM 失败，也能用 window.__CCWEB_DESKTOP_BRIDGE__ 确认已注入
   var TIMEOUT_MS = 5000;
   /** 与服务端 DEFAULT_WAIT_SYNC_MS 对齐 */
@@ -505,13 +506,61 @@
     });
   }
 
+  /** 是否已做过一次「注册表尚未就绪」的短重试（约 10s）；之后每次 echo 只读当前值 */
+  var registryWaited = false;
+
+  function readDomainRegistry() {
+    var w = pageWindow();
+    var entries = w && w.__Domain_Entries__;
+    if (!entries || typeof entries !== 'object') return {};
+    var out = {};
+    Object.keys(entries).forEach(function (k) {
+      var v = entries[k];
+      if (!k || typeof v !== 'string') return;
+      var url = v.split('?')[0];
+      if (!url) return;
+      out[k] = url;
+    });
+    return out;
+  }
+
+  function waitForRegistry(maxMs) {
+    var startedAt = Date.now();
+    return new Promise(function (resolve) {
+      function tick() {
+        var reg = readDomainRegistry();
+        if (Object.keys(reg).length > 0 || Date.now() - startedAt >= maxMs) {
+          resolve(reg);
+          return;
+        }
+        setTimeout(tick, 500);
+      }
+      tick();
+    });
+  }
+
+  function captureRegistry() {
+    var immediate = readDomainRegistry();
+    if (Object.keys(immediate).length > 0 || registryWaited) {
+      return Promise.resolve(immediate);
+    }
+    return waitForRegistry(10000).then(function (found) {
+      registryWaited = true;
+      return found;
+    });
+  }
+
   function postPageEcho(context, host) {
-    var existing = readPageConfig();
-    if (!existing) return Promise.resolve(null);
-    return gmRequest('POST', '/domain-entry/page-echo', {
-      contextEnv: context,
-      config: existing,
-      pageHost: host,
+    return captureRegistry().then(function (registry) {
+      var existing = readPageConfig();
+      // 无 LS 时仍回传 registry，否则桌面在首次打开页面时看不到页面域
+      var config = existing || { enable: false, current: context, domainEntry: {} };
+      return gmRequest('POST', '/domain-entry/page-echo', {
+        contextEnv: context,
+        config: config,
+        pageHost: host,
+        registry: registry || {},
+      });
     });
   }
 

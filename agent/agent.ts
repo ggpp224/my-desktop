@@ -19,7 +19,7 @@ import {
   resolveIntent,
   resolvePatternFallbackIntent,
 } from './intent/intent-resolver.js';
-import { normalizeIntentMessage } from './intent/normalize.js';
+import { normalizeIntentMessage, parseCommandEnvelope } from './intent/normalize.js';
 import {
   extractExplicitProjectCode,
   normalizeToolCallWithExplicitCode,
@@ -48,13 +48,40 @@ export type AgentLlmOptions =
   | { mode: 'local' }
   | { mode: 'external'; provider: 'gemini'; apiKey?: string; model: string; baseUrl?: string };
 
+export type AgentImageInput = {
+  mimeType: string;
+  /** 纯 base64，无 data: 前缀 */
+  base64: string;
+};
+
 export type RunAgentOptions = {
   signal?: AbortSignal;
   onFirstLLMStream?: (chunk: { thinkingDelta?: string; contentDelta?: string }) => void;
   onTokenUsage?: (usage: { promptTokens?: number; completionTokens?: number }) => void;
   onToolProgress?: ToolProgressCallback;
   llm?: AgentLlmOptions;
+  /** 用户粘贴的图片，附到首轮 user message 供视觉模型理解 */
+  images?: AgentImageInput[];
 };
+
+const IMAGE_ONLY_USER_PLACEHOLDER = '请查看这张图片。';
+
+function normalizeAgentImages(raw: AgentImageInput[] | undefined): AgentImageInput[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const out: AgentImageInput[] = [];
+  for (const item of raw) {
+    const base64 = typeof item?.base64 === 'string' ? item.base64.trim() : '';
+    if (!base64) continue;
+    const mimeType =
+      typeof item?.mimeType === 'string' && item.mimeType.trim()
+        ? item.mimeType.trim().toLowerCase()
+        : 'image/png';
+    if (!mimeType.startsWith('image/')) continue;
+    out.push({ mimeType, base64 });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
 
 type ToolHeartbeatControl = { stop: () => void };
 
@@ -88,10 +115,14 @@ function resolveToolCallsFromIntent(
   intent: ResolvedIntent,
   llmMessage: ChatMessage | undefined,
   normalizedUserMessage: string,
-  projects: ReturnType<typeof getAllProjects>
+  projects: ReturnType<typeof getAllProjects>,
+  allowPatternFallback: boolean
 ): ToolCall[] {
   if (intent.kind === 'direct' || intent.kind === 'knowledge') {
     return [intent.toolCall];
+  }
+  if (intent.kind === 'unresolved') {
+    return [];
   }
 
   const explicitCode = extractExplicitProjectCode(normalizedUserMessage);
@@ -105,16 +136,24 @@ function resolveToolCallsFromIntent(
   calls = validateToolCalls(calls, intent);
   if (calls.length > 0) return calls;
 
-  const fallback = resolvePatternFallbackIntent(normalizedUserMessage, { projects });
+  if (!allowPatternFallback) return [];
+  const spoken = parseCommandEnvelope(normalizedUserMessage).spoken;
+  const fallback = resolvePatternFallbackIntent(spoken, { projects });
   if (fallback?.kind === 'direct') return [fallback.toolCall];
   return [];
 }
 
 export async function runAgent(userMessage: string, options?: RunAgentOptions): Promise<AgentResult> {
   const { signal } = options ?? {};
-  const normalizedUserMessage = normalizeIntentMessage(userMessage);
+  const agentImages = normalizeAgentImages(options?.images);
+  const hasImages = agentImages.length > 0;
+  let normalizedUserMessage = normalizeIntentMessage(userMessage);
+  if (!normalizedUserMessage && hasImages) {
+    normalizedUserMessage = IMAGE_ONLY_USER_PLACEHOLDER;
+  }
+  const envelope = parseCommandEnvelope(normalizedUserMessage);
   const projects = getAllProjects();
-  const intent = resolveIntent(normalizedUserMessage, { projects });
+  const intent = resolveIntent(normalizedUserMessage, { projects, channel: 'chat' });
 
   options?.onToolProgress?.({
     phase: 'progress',
@@ -125,20 +164,37 @@ export async function runAgent(userMessage: string, options?: RunAgentOptions): 
   const timing: AgentTiming = { tools: [] };
   const llm = options?.llm;
   const useGemini = llm?.mode === 'external' && llm.provider === 'gemini';
+  /** 有图时：即使口令 unresolved，也走首轮 LLM 做识图回答 */
+  const shouldCallLlm = !intent.skipLlm || (hasImages && intent.kind === 'unresolved');
 
   try {
     throwIfAborted(signal);
 
+    if (intent.kind === 'unresolved' && !hasImages) {
+      timing.firstLLMMs = 0;
+      return { success: true, text: intent.message, timing };
+    }
+
     let llmMessage: ChatMessage | undefined;
-    if (!intent.skipLlm) {
+    if (shouldCallLlm) {
+      const userMsg: ChatMessage = {
+        role: 'user',
+        content: normalizedUserMessage,
+        ...(hasImages
+          ? {
+              images: agentImages.map((i) => i.base64),
+              imageMimeTypes: agentImages.map((i) => i.mimeType),
+            }
+          : {}),
+      };
       const messages: ChatMessage[] = [
         { role: 'system', content: AGENT_SYSTEM_PROMPT },
-        { role: 'user', content: normalizedUserMessage },
+        userMsg,
       ];
-      const { tools: scopedSchema, mode: toolScopeMode } = resolveToolsFromIntent(
-        intent,
-        normalizedUserMessage
-      );
+      const { tools: scopedSchema, mode: toolScopeMode } =
+        intent.kind === 'unresolved' && hasImages
+          ? { tools: [] as ReturnType<typeof resolveToolsFromIntent>['tools'], mode: 'unresolved' as const }
+          : resolveToolsFromIntent(intent, normalizedUserMessage);
       if (toolScopeMode !== 'llm-full') {
         options?.onToolProgress?.({
           phase: 'progress',
@@ -202,7 +258,8 @@ export async function runAgent(userMessage: string, options?: RunAgentOptions): 
       intent,
       llmMessage,
       normalizedUserMessage,
-      projects
+      projects,
+      envelope.isCommand
     );
 
     if (calls.length === 0) {

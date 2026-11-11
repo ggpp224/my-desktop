@@ -13,6 +13,7 @@ import { CommandCapabilityPanel } from './CommandCapabilityPanel';
 import { KnowledgeDocPanel } from './KnowledgeDocPanel';
 import { MdToPdfPanel } from './MdToPdfPanel';
 import { IntegrationTestPanel } from './IntegrationTestPanel';
+import { GrafanaLogsPanel } from './GrafanaLogsPanel';
 import { DomainEntryPanel } from './view/DomainEntryPanel';
 import { TechDigestPanel } from './TechDigestPanel';
 import { LlmSettingsModal } from './view/LlmSettingsModal';
@@ -331,6 +332,14 @@ export default function App() {
     setActiveHeaderTab('domain-entry');
   };
 
+  const openGrafanaLogsTab = () => {
+    setHeaderTabs((prev) => {
+      if (prev.some((tab) => tab.key === 'grafana-logs')) return prev;
+      return [...prev, { key: 'grafana-logs', label: '查日志' }];
+    });
+    setActiveHeaderTab('grafana-logs');
+  };
+
   const openCommandCapabilityTab = () => {
     setHeaderTabs((prev) => {
       if (prev.some((tab) => tab.key === 'command-capability')) return prev;
@@ -633,6 +642,7 @@ export default function App() {
               onOpenMdToPdf={openMdToPdfTab}
               onOpenIntegrationTest={openIntegrationTestTab}
               onOpenDomainEntry={openDomainEntryTab}
+              onOpenGrafanaLogs={openGrafanaLogsTab}
               onOpenKnowledgeDoc={openKnowledgeDocTab}
               llmRuntimeMode={llmMode}
               agentChatLlmBody={agentChatLlmBody}
@@ -657,6 +667,11 @@ export default function App() {
           {activeHeaderTab === 'integration-test' && (
             <div style={{ flex: 1, minHeight: 0, width: '100%', height: '100%', display: 'flex', overflow: 'hidden' }}>
               <IntegrationTestPanel apiBase={apiBase} addLog={addLog} themeTokens={themeTokens} />
+            </div>
+          )}
+          {activeHeaderTab === 'grafana-logs' && (
+            <div style={{ flex: 1, minHeight: 0, width: '100%', height: '100%', display: 'flex', overflow: 'hidden' }}>
+              <GrafanaLogsPanel apiBase={apiBase} addLog={addLog} themeTokens={themeTokens} />
             </div>
           )}
           {activeHeaderTab === 'command-capability' && (

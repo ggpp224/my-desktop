@@ -832,3 +832,380 @@ export async function createNextWeeklyReportPage(): Promise<CreateWeeklyReportPa
     };
   }
 }
+
+/** 「周报插入任务」：写入周报表格的一行特性块（5 行：开始时间/提测时间/班车/负责人/reviewer） */
+export type InsertWeeklyReportTaskParams = {
+  /** 可空：空白特性名仍插入一行 */
+  featureName?: string;
+  startTime?: string;
+  testTime?: string;
+  shuttle?: string;
+  owner?: string;
+  reviewer?: string;
+};
+
+export type InsertWeeklyReportTaskResult = {
+  success: boolean;
+  skipped: boolean;
+  error?: string;
+  message?: string;
+  featureName?: string;
+  owner?: string;
+  reviewer?: string;
+  quarter?: string;
+  weekRange?: string;
+  pageId?: string;
+  pageTitle?: string;
+  targetUrl?: string;
+  versionNumber?: number;
+};
+
+export type InsertWeeklyReportTaskRowsParams = {
+  featureName: string;
+  startTime?: string;
+  testTime?: string;
+  shuttle?: string;
+  owner: string;
+  reviewer: string;
+};
+
+export type InsertWeeklyReportTaskRowsResult = {
+  html: string;
+  inserted: boolean;
+  alreadyExists: boolean;
+  error?: string;
+};
+
+const WEEKLY_TASK_META_LABELS = ['开始时间', '提测时间', '班车', '负责人', 'reviewer'] as const;
+
+function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function weeklyTaskMetaValueHtml(value: string): string {
+  const text = value.trim();
+  const inner = text ? escapeHtmlText(text) : '<br/>';
+  return `<p class="ne-p" style="text-align: left;"><span class="ne-text" style="color: rgb(23,43,77);">${inner}</span></p>`;
+}
+
+/** 生成与现有周报表格一致的 5 行特性块 storage HTML（不含外层 table）。特性名可空。 */
+export function buildWeeklyReportTaskRowsHtml(params: InsertWeeklyReportTaskRowsParams): string {
+  const featureName = params.featureName.trim();
+  const featureInner = featureName ? escapeHtmlText(featureName) : '<br/>';
+  const values = [
+    params.startTime ?? '',
+    params.testTime ?? '',
+    params.shuttle ?? '',
+    params.owner,
+    params.reviewer,
+  ];
+  const first = `<tr><td rowspan="5" style="text-align: left;"><p>${featureInner}</p></td><td><div class="content-wrapper">${WEEKLY_TASK_META_LABELS[0]}</div></td><td style="text-align: left;">${weeklyTaskMetaValueHtml(values[0] ?? '')}</td><td rowspan="5" style="text-align: left;"><br/></td><td rowspan="5" style="text-align: left;"><br/></td><td rowspan="5"><br/></td></tr>`;
+  const rest = WEEKLY_TASK_META_LABELS.slice(1)
+    .map(
+      (label, idx) =>
+        `<tr><td><div class="content-wrapper">${label}</div></td><td style="text-align: left;">${weeklyTaskMetaValueHtml(values[idx + 1] ?? '')}</td></tr>`,
+    )
+    .join('');
+  return `${first}${rest}`;
+}
+
+/**
+ * 定位「标准特性块」之后、特殊行（其他 / AI Coding…）之前的插入点。
+ * 返回应 insertBefore 的行下标；若应追加到末尾则返回 rows.length。
+ */
+export function findWeeklyReportTaskInsertRowIndex(rows: HTMLElement[]): number {
+  let insertAt = rows.length > 0 ? 1 : 0;
+  let i = 1;
+  while (i < rows.length) {
+    const cells = getDirectCells(rows[i]);
+    const first = cells[0];
+    if (!first) {
+      i += 1;
+      continue;
+    }
+    const text = cellPlainText(first);
+    const rowspan = parseSpan(first, 'rowspan');
+    if (rowspan === 5 && cells.length >= 4) {
+      insertAt = i + 5;
+      i += 5;
+      continue;
+    }
+    break;
+  }
+  return insertAt;
+}
+
+function listWeeklyReportFeatureNames(rows: HTMLElement[]): string[] {
+  const names: string[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const cells = getDirectCells(rows[i]);
+    const first = cells[0];
+    if (!first) continue;
+    if (parseSpan(first, 'rowspan') === 5 && cells.length >= 4) {
+      names.push(cellPlainText(first));
+    }
+  }
+  return names;
+}
+
+/**
+ * 在周报 storage HTML 的工作内容表中插入一行特性任务块。
+ * 插在最后一个标准特性块之后、「其他」/「AI Coding」等特殊行之前。
+ */
+export function insertWeeklyReportTaskRows(
+  storageHtml: string,
+  params: InsertWeeklyReportTaskRowsParams,
+): InsertWeeklyReportTaskRowsResult {
+  const featureName = params.featureName.trim();
+  if (!storageHtml.trim()) {
+    return { html: storageHtml, inserted: false, alreadyExists: false, error: '周报页正文为空，无法插入任务行' };
+  }
+
+  const root = parse(storageHtml, CONFLUENCE_STORAGE_PARSE_OPTIONS);
+  const table = root.querySelector('table');
+  if (!(table instanceof HTMLElement)) {
+    return { html: storageHtml, inserted: false, alreadyExists: false, error: '未找到周报表格，无法插入任务行' };
+  }
+
+  const rows = getDirectChildRows(table);
+  if (rows.length === 0) {
+    return { html: storageHtml, inserted: false, alreadyExists: false, error: '周报表格无行，无法插入任务行' };
+  }
+
+  // 空特性名允许重复插入；有名时同名跳过
+  if (featureName) {
+    const existing = listWeeklyReportFeatureNames(rows);
+    if (existing.some((name) => name === featureName)) {
+      return {
+        html: storageHtml,
+        inserted: false,
+        alreadyExists: true,
+        error: `特性「${featureName}」已存在，未重复插入`,
+      };
+    }
+  }
+
+  const insertAt = findWeeklyReportTaskInsertRowIndex(rows);
+  const fragmentRoot = parse(
+    `<table>${buildWeeklyReportTaskRowsHtml(params)}</table>`,
+    CONFLUENCE_STORAGE_PARSE_OPTIONS,
+  );
+  const fragmentTable = fragmentRoot.querySelector('table');
+  if (!(fragmentTable instanceof HTMLElement)) {
+    return { html: storageHtml, inserted: false, alreadyExists: false, error: '生成任务行 HTML 失败' };
+  }
+  const newRows = getDirectChildRows(fragmentTable);
+  if (newRows.length !== 5) {
+    return { html: storageHtml, inserted: false, alreadyExists: false, error: '生成任务行数量异常' };
+  }
+
+  const ref = insertAt < rows.length ? rows[insertAt] : null;
+  if (ref) {
+    // node-html-parser：用 before 插到「其他」等特殊行之前（无 DOM insertBefore）
+    for (const row of newRows) {
+      ref.before(row);
+    }
+  } else {
+    const parent = (rows[0]?.parentNode as HTMLElement | null) ?? table;
+    for (const row of newRows) {
+      parent.appendChild(row);
+    }
+  }
+
+  return {
+    html: normalizeConfluenceStorageXhtml(root.toString()),
+    inserted: true,
+    alreadyExists: false,
+  };
+}
+
+async function updateConfluencePage(params: {
+  baseUrl: string;
+  pageId: string;
+  title: string;
+  versionNumber: number;
+  bodyStorage: string;
+  versionMessage?: string;
+}): Promise<ConfluenceContentResponse> {
+  const response = await fetch(`${params.baseUrl}/rest/api/content/${encodeURIComponent(params.pageId)}`, {
+    method: 'PUT',
+    headers: {
+      ...getWikiAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      id: params.pageId,
+      type: 'page',
+      title: params.title,
+      version: {
+        number: params.versionNumber,
+        message: params.versionMessage ?? '周报插入任务',
+      },
+      body: {
+        storage: {
+          value: params.bodyStorage,
+          representation: 'storage',
+        },
+      },
+    }),
+  });
+  if (!response.ok) {
+    const bodyText = await response.text();
+    throw new Error(`Wiki 更新页面失败(${response.status}): ${bodyText || response.statusText}`);
+  }
+  return (await response.json()) as ConfluenceContentResponse;
+}
+
+/**
+ * 在本周（与「周报」同定位规则）wiki 周报页表格中插入一行特性任务。
+ * 默认负责人/reviewer 来自配置；开始时间/提测时间/班车默认为空。
+ */
+export async function insertWeeklyReportTask(
+  params: InsertWeeklyReportTaskParams = { featureName: '' },
+): Promise<InsertWeeklyReportTaskResult> {
+  const featureName = (params.featureName ?? '').trim();
+  const featureLabel = featureName || '（空白）';
+
+  const owner = (params.owner ?? config.wiki.weeklyTaskOwner).trim() || '郭鹏';
+  const reviewer = (params.reviewer ?? config.wiki.weeklyTaskReviewer).trim() || '刘伟';
+  const startTime = (params.startTime ?? '').trim();
+  const testTime = (params.testTime ?? '').trim();
+  const shuttle = (params.shuttle ?? '').trim();
+
+  if (!config.wiki.token.trim()) {
+    return {
+      success: false,
+      skipped: false,
+      error: 'Wiki 认证信息缺失：请在 .env 中配置 WIKI_TOKEN（并按需配置 WIKI_AUTH_SCHEME）。',
+      featureName: featureName || undefined,
+      owner,
+      reviewer,
+    };
+  }
+
+  try {
+    const nav = await resolveWeeklyReportNavigation();
+    const pageId = (nav.pageId ?? '').trim();
+    if (!pageId || nav.matchMode !== 'api_descendants') {
+      return {
+        success: false,
+        skipped: false,
+        error:
+          '未定位到本周周报页 pageId。可先执行「创建周报页面」，或用「周报」确认目标页存在。',
+        featureName: featureName || undefined,
+        owner,
+        reviewer,
+        quarter: nav.quarter || undefined,
+        weekRange: nav.weekRange || undefined,
+        targetUrl: nav.targetUrl || undefined,
+      };
+    }
+
+    const baseUrl = normalizeBaseUrl(config.wiki.baseUrl);
+    const content = await fetchContentWithBodyAndSpace(baseUrl, pageId);
+    const rawBody = (content.body?.storage?.value ?? content.body?.view?.value ?? '').trim();
+    const title = (content.title ?? nav.pageTitle ?? nav.weekRange ?? '').trim();
+    const currentVersion = content.version?.number;
+    if (!Number.isFinite(currentVersion) || (currentVersion as number) < 1) {
+      return {
+        success: false,
+        skipped: false,
+        error: '无法读取周报页 version.number，拒绝更新以免覆盖冲突。',
+        featureName: featureName || undefined,
+        owner,
+        reviewer,
+        quarter: nav.quarter || undefined,
+        weekRange: title || nav.weekRange,
+        pageId,
+        pageTitle: title || undefined,
+        targetUrl: nav.targetUrl,
+      };
+    }
+
+    const transformed = insertWeeklyReportTaskRows(rawBody, {
+      featureName,
+      startTime,
+      testTime,
+      shuttle,
+      owner,
+      reviewer,
+    });
+
+    if (transformed.alreadyExists) {
+      return {
+        success: true,
+        skipped: true,
+        message: transformed.error ?? `特性「${featureLabel}」已存在，未重复插入`,
+        featureName: featureName || undefined,
+        owner,
+        reviewer,
+        quarter: nav.quarter || undefined,
+        weekRange: title || nav.weekRange,
+        pageId,
+        pageTitle: title || undefined,
+        targetUrl: nav.targetUrl,
+        versionNumber: currentVersion as number,
+      };
+    }
+    if (!transformed.inserted) {
+      return {
+        success: false,
+        skipped: false,
+        error: transformed.error ?? '插入任务行失败',
+        featureName: featureName || undefined,
+        owner,
+        reviewer,
+        quarter: nav.quarter || undefined,
+        weekRange: title || nav.weekRange,
+        pageId,
+        pageTitle: title || undefined,
+        targetUrl: nav.targetUrl,
+      };
+    }
+
+    const updated = await updateConfluencePage({
+      baseUrl,
+      pageId,
+      title: title || nav.weekRange,
+      versionNumber: (currentVersion as number) + 1,
+      bodyStorage: transformed.html,
+      versionMessage: `周报插入任务：${featureLabel}`,
+    });
+
+    const webui = (updated._links?.webui ?? '').trim();
+    const targetUrl = webui
+      ? toAbsoluteWikiUrl(baseUrl, webui)
+      : nav.targetUrl ||
+        `${baseUrl}/pages/viewpage.action?pageId=${encodeURIComponent(pageId)}`;
+
+    await browserOpen(targetUrl);
+
+    return {
+      success: true,
+      skipped: false,
+      message: `已在周报「${title || nav.weekRange}」插入特性「${featureLabel}」（负责人 ${owner}，reviewer ${reviewer}）。`,
+      featureName: featureName || undefined,
+      owner,
+      reviewer,
+      quarter: nav.quarter || undefined,
+      weekRange: title || nav.weekRange,
+      pageId,
+      pageTitle: (updated.title ?? title).trim() || undefined,
+      targetUrl,
+      versionNumber: updated.version?.number,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      skipped: false,
+      error: err instanceof Error ? err.message : String(err),
+      featureName: featureName || undefined,
+      owner,
+      reviewer,
+    };
+  }
+}

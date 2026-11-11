@@ -5,7 +5,7 @@ import { Button } from './Button';
 import { IconButton } from './IconButton';
 
 const HELP_TIP =
-  '修改自动持久化；须油猴桥接 v1.8.10。「启用桥接」默认开，关掉后不再改页面 LS，可只用 cc-helper。「安装助手」写 ccweb-helper-enable。硬刷后生效。';
+  '修改自动持久化；须油猴桥接 v1.8.11。「启用桥接」默认开，关掉后不再改页面 LS，可只用 cc-helper。「安装助手」写 ccweb-helper-enable。硬刷后生效。';
 
 interface DomainEntryPanelProps {
   apiBase: string;
@@ -140,7 +140,7 @@ export function DomainEntryPanel({ apiBase, addLog, themeTokens }: DomainEntryPa
         {!bridgeConnected ? (
           <TipIcon
             themeTokens={themeTokens}
-            title="安装/更新桥接 v1.8.10"
+            title="安装/更新桥接 v1.8.11"
             ariaLabel="安装/更新桥接"
             color={themeTokens.tabActiveText}
             onClick={() => openBridgeInstall()}

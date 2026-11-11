@@ -26,11 +26,13 @@ export const COMMAND_CATALOG_EXACT_LABELS = [
   '写周报',
   '抓取周报信息',
   '创建周报页面',
+  '周报插入任务',
   '本周组内总结',
   'cursor用量',
   '同步cursor登录态',
   'cursor今日用量',
   '获取npm包版本',
+  '查日志',
   '添加私人知识库',
   '清除私人知识库',
   '重建知识库索引',
@@ -51,6 +53,10 @@ export const COMMAND_CATALOG_EXACT_LABELS = [
   '打开json配置中心',
   '打开 Jenkins',
   'tun',
+  '自动 upsource',
+  '自动upsource',
+  '自动接受upsource',
+  'upsource need to review',
 ] as const;
 
 export type FixedCommandLabel = (typeof COMMAND_CATALOG_EXACT_LABELS)[number];
@@ -80,11 +86,13 @@ export const EXACT_COMMAND_RULES: readonly ExactCommandRule[] = [
   { label: '写周报', tool: 'write_weekly_report', arguments: {} },
   { label: '抓取周报信息', tool: 'fetch_weekly_report_info', arguments: {} },
   { label: '创建周报页面', tool: 'create_weekly_report_page', arguments: {} },
+  { label: '周报插入任务', tool: 'insert_weekly_report_task', arguments: {} },
   { label: '本周组内总结', tool: 'generate_weekly_team_summary', arguments: {} },
   { label: 'cursor用量', tool: 'get_cursor_usage', arguments: {} },
   { label: '同步cursor登录态', tool: 'sync_cursor_cookie', arguments: {} },
   { label: 'cursor今日用量', tool: 'get_cursor_today_usage', arguments: {} },
   { label: '获取npm包版本', tool: 'get_npm_package_versions', arguments: {} },
+  { label: '查日志', tool: 'open_grafana_logs_panel', arguments: {} },
   { label: '添加私人知识库', tool: 'open_knowledge_base_manager', arguments: {} },
   { label: '清除私人知识库', tool: 'clear_private_knowledge_base', arguments: {} },
   { label: '重建知识库索引', tool: 'rebuild_knowledge_base_index', arguments: {} },
@@ -110,6 +118,10 @@ export const EXACT_COMMAND_RULES: readonly ExactCommandRule[] = [
     buildArguments: () => ({ url: jenkinsRootUrl() }),
   },
   { label: 'tun', tool: 'start_macostunmode', arguments: {} },
+  { label: '自动 upsource', tool: 'accept_upsource_reviews', arguments: {} },
+  { label: '自动upsource', tool: 'accept_upsource_reviews', arguments: {} },
+  { label: '自动接受upsource', tool: 'accept_upsource_reviews', arguments: {} },
+  { label: 'upsource need to review', tool: 'list_upsource_need_review', arguments: {} },
 ];
 
 /** 归一化用户输入：去首尾空白、合并连续空白 */
@@ -137,6 +149,11 @@ export const ACTION_PREFIX_PATTERNS: readonly RegExp[] = [
   /^关闭\s*(WebStorm|Cursor|VS\s*Code)\s*的\s+/i,
   /^升级\s*集测\s+/i,
   /^tun\s*$/i,
+  /^自动\s*upsource\s*$/i,
+  /^自动接受\s*upsource\s*$/i,
+  /^upsource\s+need\s+to\s+review\s*$/i,
+  /^周报插入任务(?:\s|$)/,
+  /^查日志(?:\s|$)/,
 ];
 
 export const TERMINAL_TOOL_NAME = 'open_terminal';
@@ -147,7 +164,7 @@ const exactByNormalized = new Map<string, ExactCommandRule>(
 
 export function resolveExactCommand(userMessage: string): ExactCommandRule | undefined {
   const key = normalizeCommandText(userMessage);
-  return exactByNormalized.get(key);
+  return exactByNormalized.get(key) ?? exactByNormalized.get(key.toLowerCase());
 }
 
 export function resolveExactToolCall(userMessage: string): { tool: string; arguments: Record<string, unknown> } | null {

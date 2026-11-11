@@ -82,6 +82,11 @@ const CHAT_ALIAS_ENTRIES: Array<{ patterns: RegExp[]; canonicalKey: string; disp
     displayLabel: '创建周报页面',
   },
   {
+    patterns: [/^周报插入任务(?:\s+.+)?$/],
+    canonicalKey: 'wiki:insert-weekly-report-task',
+    displayLabel: '周报插入任务',
+  },
+  {
     patterns: [/^部署\s*nova\s*集测$/i, /^部署nova集测$/i],
     canonicalKey: 'deploy:nova-pretest',
     displayLabel: '部署 nova 集测',

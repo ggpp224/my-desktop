@@ -102,6 +102,12 @@ export function getCalendarQuarterInTimeZone(now: Date, timeZone: string): { yea
   return { year: y, quarter: Math.ceil(m / 3) };
 }
 
+/** 当前日期所在季度页标题：YYYY-QN。 */
+export function formatCalendarQuarterTitleInTimeZone(now: Date, timeZone: string): string {
+  const { year, quarter } = getCalendarQuarterInTimeZone(now, timeZone);
+  return `${year}-Q${quarter}`;
+}
+
 /** 业务时区下的 yymmdd（与 wiki 周页标题一致）。 */
 export function formatYyMmDdInTimeZone(now: Date, timeZone: string): string {
   const { y, m, d } = extractYmdInTz(now, timeZone);
@@ -112,12 +118,76 @@ function formatYmdAsYyMmDd(y: number, m: number, d: number): string {
   return `${String(y % 100).padStart(2, '0')}${String(m).padStart(2, '0')}${String(d).padStart(2, '0')}`;
 }
 
+/** 解析 wiki 周标题 yymmdd（按 2000+yy，与现网周页一致）。 */
+function parseWikiYyMmDd(value: string): { y: number; m: number; d: number } | null {
+  const m = value.trim().match(/^(\d{2})(\d{2})(\d{2})$/);
+  if (!m) return null;
+  const y = 2000 + Number(m[1]);
+  const mon = Number(m[2]);
+  const d = Number(m[3]);
+  if (mon < 1 || mon > 12 || d < 1 || d > 31) return null;
+  return { y, m: mon, d };
+}
+
 /** wiki 周页标题：本周一～本周日（yymmdd-yymmdd，与 Jira 业务周一致）。 */
 export function formatWikiWeekRangeTitleInTimeZone(now: Date, timeZone: string): string {
   const { start } = getMondayWeekBoundsInTimeZone(now, timeZone);
   const monday = extractYmdInTz(start, timeZone);
   const sunday = addCalendarDays(monday.y, monday.m, monday.d, 6, timeZone);
   return `${formatYmdAsYyMmDd(monday.y, monday.m, monday.d)}-${formatYmdAsYyMmDd(sunday.y, sunday.m, sunday.d)}`;
+}
+
+/** wiki 下周页标题：下周一～下周日（日历意义上的下周）。 */
+export function formatNextWikiWeekRangeTitleInTimeZone(now: Date, timeZone: string): string {
+  const { end: nextMondayStart } = getMondayWeekBoundsInTimeZone(now, timeZone);
+  return formatWikiWeekRangeTitleInTimeZone(nextMondayStart, timeZone);
+}
+
+/**
+ * 由已有周页标题推算「紧接着的下一周」标题（连续周，避免按日历跳周）。
+ * 例：260824-260830 → 260831-260906
+ */
+export function formatWikiWeekRangeTitleAfterWeekTitle(weekRangeTitle: string, timeZone: string): string | null {
+  const match = weekRangeTitle.trim().match(/^(\d{6})-(\d{6})$/);
+  if (!match) return null;
+  const start = parseWikiYyMmDd(match[1]);
+  if (!start) return null;
+  const nextMon = addCalendarDays(start.y, start.m, start.d, 7, timeZone);
+  const nextSun = addCalendarDays(nextMon.y, nextMon.m, nextMon.d, 6, timeZone);
+  return `${formatYmdAsYyMmDd(nextMon.y, nextMon.m, nextMon.d)}-${formatYmdAsYyMmDd(nextSun.y, nextSun.m, nextSun.d)}`;
+}
+
+/**
+ * 两个周标题周一之间相隔几周（后者相对前者）。
+ * 同周为 0；无法解析或跨度异常时返回 null。
+ */
+export function countWikiWeekStartsBetween(
+  earlierWeekTitle: string,
+  laterWeekTitle: string,
+  timeZone: string,
+): number | null {
+  const a = earlierWeekTitle.trim().match(/^(\d{6})-/);
+  const b = laterWeekTitle.trim().match(/^(\d{6})-/);
+  if (!a || !b) return null;
+  const startA = parseWikiYyMmDd(a[1]);
+  const startB = parseWikiYyMmDd(b[1]);
+  if (!startA || !startB) return null;
+  const noonA = findUtcForWallTime(startA.y, startA.m, startA.d, 12, 0, timeZone);
+  const noonB = findUtcForWallTime(startB.y, startB.m, startB.d, 12, 0, timeZone);
+  const diffDays = Math.round((noonB.getTime() - noonA.getTime()) / 86_400_000);
+  if (!Number.isFinite(diffDays)) return null;
+  return Math.round(diffDays / 7);
+}
+
+/** 由周页标题的周一日期确定所属季度标题（YYYY-QN）。 */
+export function formatQuarterTitleForWikiWeekRange(weekRangeTitle: string, timeZone: string): string | null {
+  const match = weekRangeTitle.trim().match(/^(\d{6})-(\d{6})$/);
+  if (!match) return null;
+  const start = parseWikiYyMmDd(match[1]);
+  if (!start) return null;
+  const noon = findUtcForWallTime(start.y, start.m, start.d, 12, 0, timeZone);
+  const { year, quarter } = getCalendarQuarterInTimeZone(noon, timeZone);
+  return `${year}-Q${quarter}`;
 }
 
 export function buildWeeklyReportDuringClause(timeZone: string, now = new Date()): string {
