@@ -21,7 +21,6 @@ const SOURCE_LABELS: Record<string, string> = {
   deploy: '部署',
   merge: '合并',
   browser: '浏览器',
-  knowledge: '知识库',
 };
 
 function formatDateInput(ms: number): string {

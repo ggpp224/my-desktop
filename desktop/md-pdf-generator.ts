@@ -3,7 +3,14 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow } from 'electron';
-import { buildHtmlDocumentFromMdFile, getMermaidMinJsPath } from '../tools/md-to-pdf.js';
+import {
+  buildHtmlDocumentFromMdFile,
+  getMermaidMinJsPath,
+  toElectronPdfPageSize,
+  type MdPdfLayoutOptions,
+  type MdPdfPageSizeMm,
+} from '../tools/md-to-pdf.js';
+import { ensurePdfOpensWithOutlinePanel } from '../tools/pdf-outline-page-mode.js';
 
 const PDF_RENDER_DELAY_MS = 500;
 /** 大文档排版 + printToPDF 预留时间 */
@@ -89,11 +96,23 @@ async function waitForPageReady(win: BrowserWindow): Promise<void> {
   }
 }
 
-async function printHtmlToPdf(html: string, options?: { renderMermaid?: boolean }): Promise<Buffer> {
+function previewWindowSize(pageSize: MdPdfPageSizeMm): { width: number; height: number } {
+  // ~96dpi 估算，保证宽页预览不挤；下限兼容原 A4 窗口
+  const width = Math.max(1280, Math.round((pageSize.widthMm * 96) / 25.4));
+  const height = Math.max(900, Math.round((pageSize.heightMm * 96) / 25.4));
+  return { width: Math.min(width, 2400), height: Math.min(height, 1600) };
+}
+
+async function printHtmlToPdf(
+  html: string,
+  options?: { renderMermaid?: boolean; pageSize?: MdPdfPageSizeMm }
+): Promise<Buffer> {
+  const pageSize = options?.pageSize ?? { widthMm: 210, heightMm: 297 };
+  const { width, height } = previewWindowSize(pageSize);
   const win = new BrowserWindow({
     show: false,
-    width: 1280,
-    height: 900,
+    width,
+    height,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -116,9 +135,15 @@ async function printHtmlToPdf(html: string, options?: { renderMermaid?: boolean 
       await runMermaidDiagrams(win);
     }
     await waitForPageReady(win);
+    // preferCSSPageSize + 自定义微米 pageSize，与 HTML @page 对齐；none 边距交给 CSS
+    // Chromium 从 tagged 结构树生成 Outline：仅开 generateDocumentOutline 会静默无书签，须同时 generateTaggedPDF
     return await win.webContents.printToPDF({
       printBackground: true,
-      margins: { marginType: 'default' },
+      pageSize: toElectronPdfPageSize(pageSize),
+      preferCSSPageSize: true,
+      margins: { marginType: 'none' },
+      generateTaggedPDF: true,
+      generateDocumentOutline: true,
     });
   } finally {
     await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
@@ -130,20 +155,28 @@ export type MdToPdfResult = {
   success: boolean;
   mdPath?: string;
   pdfPath?: string;
+  /** 实际写入 PDF 的页尺寸（mm），便于核对「超宽」是否生效 */
+  pageSizeMm?: MdPdfPageSizeMm;
   error?: string;
 };
 
 /** 读取 MD 文件，输出到本机下载目录（可用 MD_PDF_OUTPUT_DIR 覆盖） */
-export async function generateMdPdfFromSource(mdFilePath: string): Promise<MdToPdfResult> {
+export async function generateMdPdfFromSource(
+  mdFilePath: string,
+  layout?: MdPdfLayoutOptions
+): Promise<MdToPdfResult> {
   try {
-    const { html, pdfPath, hasMermaid } = await buildHtmlDocumentFromMdFile(
+    const { html, pdfPath, hasMermaid, pageSize } = await buildHtmlDocumentFromMdFile(
       mdFilePath,
-      app.getPath('downloads')
+      app.getPath('downloads'),
+      layout
     );
-    const pdfBuffer = await printHtmlToPdf(html, { renderMermaid: hasMermaid });
+    const rawPdf = await printHtmlToPdf(html, { renderMermaid: hasMermaid, pageSize });
+    // Chrome 默认不展开书签侧栏；写入 PageMode=UseOutlines 打开即显示大纲
+    const pdfBuffer = await ensurePdfOpensWithOutlinePanel(rawPdf);
     await mkdir(path.dirname(pdfPath), { recursive: true });
     await writeFile(pdfPath, pdfBuffer);
-    return { success: true, mdPath: mdFilePath, pdfPath };
+    return { success: true, mdPath: mdFilePath, pdfPath, pageSizeMm: pageSize };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return { success: false, mdPath: mdFilePath, error: message };

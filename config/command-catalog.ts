@@ -23,6 +23,9 @@ export const COMMAND_CATALOG_EXACT_LABELS = [
   '线上bug',
   '本周已完成任务',
   '本周经我手的bug',
+  '周报',
+  '打开周报',
+  '打开wiki周报',
   '写周报',
   '抓取周报信息',
   '创建周报页面',
@@ -33,12 +36,6 @@ export const COMMAND_CATALOG_EXACT_LABELS = [
   'cursor今日用量',
   '获取npm包版本',
   '查日志',
-  '添加私人知识库',
-  '清除私人知识库',
-  '重建知识库索引',
-  '增量重建知识库索引',
-  '已添加到知识库的文档',
-  '知识库有哪些文档',
   '统计常用指令',
   'md生成pdf',
   '运行集成用例',
@@ -83,6 +80,9 @@ export const EXACT_COMMAND_RULES: readonly ExactCommandRule[] = [
   { label: '线上bug', tool: 'search_online_bugs', arguments: {} },
   { label: '本周已完成任务', tool: 'search_weekly_done_tasks', arguments: {} },
   { label: '本周经我手的bug', tool: 'search_weekly_handoff_bugs', arguments: {} },
+  { label: '周报', tool: 'open_weekly_report', arguments: {} },
+  { label: '打开周报', tool: 'open_weekly_report', arguments: {} },
+  { label: '打开wiki周报', tool: 'open_weekly_report', arguments: {} },
   { label: '写周报', tool: 'write_weekly_report', arguments: {} },
   { label: '抓取周报信息', tool: 'fetch_weekly_report_info', arguments: {} },
   { label: '创建周报页面', tool: 'create_weekly_report_page', arguments: {} },
@@ -93,12 +93,6 @@ export const EXACT_COMMAND_RULES: readonly ExactCommandRule[] = [
   { label: 'cursor今日用量', tool: 'get_cursor_today_usage', arguments: {} },
   { label: '获取npm包版本', tool: 'get_npm_package_versions', arguments: {} },
   { label: '查日志', tool: 'open_grafana_logs_panel', arguments: {} },
-  { label: '添加私人知识库', tool: 'open_knowledge_base_manager', arguments: {} },
-  { label: '清除私人知识库', tool: 'clear_private_knowledge_base', arguments: {} },
-  { label: '重建知识库索引', tool: 'rebuild_knowledge_base_index', arguments: {} },
-  { label: '增量重建知识库索引', tool: 'incremental_rebuild_knowledge_base_index', arguments: {} },
-  { label: '已添加到知识库的文档', tool: 'list_knowledge_docs', arguments: {} },
-  { label: '知识库有哪些文档', tool: 'list_knowledge_docs', arguments: {} },
   { label: '统计常用指令', tool: 'open_command_stats', arguments: {} },
   { label: 'md生成pdf', tool: 'open_md_to_pdf', arguments: {} },
   { label: '运行集成用例', tool: 'open_integration_test_runner', arguments: {} },
@@ -129,7 +123,7 @@ export function normalizeCommandText(userMessage: string): string {
   return (userMessage ?? '').trim().replace(/\s+/g, ' ');
 }
 
-/** 操作类口令前缀（用于 KB 反向闸门，命中则禁止 query_knowledge_base） */
+/** 操作类口令前缀（用于可执行意图识别） */
 export const ACTION_PREFIX_PATTERNS: readonly RegExp[] = [
   /^部署(?:\s|$)/i,
   /^合并(?:\s|$)/i,

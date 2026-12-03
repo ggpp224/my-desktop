@@ -21,10 +21,8 @@ function resolveTabIcon(tabKey: string): string {
   if (tabKey === 'domain-entry') return '⧉';
   if (tabKey === 'tech-digest') return '◎';
   if (tabKey === 'my-work') return '⌘';
-  if (tabKey === 'knowledge-base') return '◫';
   if (tabKey === 'command-stats') return '▥';
   if (tabKey === 'command-capability') return '☰';
-  if (tabKey.startsWith('knowledge-doc:')) return '◧';
   return '◦';
 }
 

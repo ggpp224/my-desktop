@@ -27,12 +27,29 @@ function buildQuery(params: StatsQueryParams): string {
   return s ? `?${s}` : '';
 }
 
+async function throwStatsHttpError(res: Response, label: string): Promise<never> {
+  let detail = '';
+  try {
+    const body = (await res.json()) as { error?: string };
+    if (body?.error) detail = body.error;
+  } catch {
+    /* ignore non-JSON */
+  }
+  const hint =
+    /NODE_MODULE_VERSION|re-compiling|npm rebuild/i.test(detail)
+      ? '（Node 升级后请在项目根执行 npm rebuild better-sqlite3，然后重启应用）'
+      : '';
+  throw new Error(
+    detail ? `${label}: ${res.status} — ${detail}${hint}` : `${label}: ${res.status}${hint}`
+  );
+}
+
 export async function fetchCommandStats(
   apiBase: string,
   params: StatsQueryParams
 ): Promise<CommandStatsAggregatedResponse> {
   const res = await fetch(`${apiBase}/stats/commands${buildQuery(params)}`);
-  if (!res.ok) throw new Error(`统计请求失败: ${res.status}`);
+  if (!res.ok) await throwStatsHttpError(res, '统计请求失败');
   return res.json() as Promise<CommandStatsAggregatedResponse>;
 }
 
@@ -41,7 +58,7 @@ export async function fetchCommandStatsTimeline(
   params: StatsQueryParams
 ): Promise<CommandStatsTimelineResponse> {
   const res = await fetch(`${apiBase}/stats/commands/timeline${buildQuery(params)}`);
-  if (!res.ok) throw new Error(`时间序列请求失败: ${res.status}`);
+  if (!res.ok) await throwStatsHttpError(res, '时间序列请求失败');
   return res.json() as Promise<CommandStatsTimelineResponse>;
 }
 
@@ -50,6 +67,6 @@ export async function fetchCommandStatsBySource(
   params: StatsQueryParams
 ): Promise<CommandStatsBySourceResponse> {
   const res = await fetch(`${apiBase}/stats/commands/by-source${buildQuery(params)}`);
-  if (!res.ok) throw new Error(`来源统计请求失败: ${res.status}`);
+  if (!res.ok) await throwStatsHttpError(res, '来源统计请求失败');
   return res.json() as Promise<CommandStatsBySourceResponse>;
 }

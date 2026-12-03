@@ -16,7 +16,7 @@ const chat = { projects: STUB_PROJECTS, channel: 'chat' as const };
 const cli = { projects: STUB_PROJECTS, channel: 'cli' as const };
 
 function toolOf(intent: ReturnType<typeof resolveIntent>): string | undefined {
-  if (intent.kind === 'direct' || intent.kind === 'knowledge') return intent.tool;
+  if (intent.kind === 'direct') return intent.tool;
   return undefined;
 }
 
@@ -41,12 +41,6 @@ describe('resolveIntent (chat / 强命令)', () => {
     const intent = resolveIntent('开始工作', chat);
     assert.equal(intent.kind, 'llm');
     assert.equal(intent.skipLlm, false);
-  });
-
-  it('固定口令：/添加私人知识库 → open_knowledge_base_manager', () => {
-    const intent = resolveIntent('/添加私人知识库', chat);
-    assert.equal(intent.kind, 'direct');
-    assert.equal(toolOf(intent), 'open_knowledge_base_manager');
   });
 
   it('固定口令：/统计常用指令 → open_command_stats', () => {
@@ -134,6 +128,19 @@ describe('resolveIntent (chat / 强命令)', () => {
     assert.equal(toolOf(intent), 'list_upsource_need_review');
   });
 
+  it('固定口令：/周报 → open_weekly_report', () => {
+    const intent = resolveIntent('/周报', chat);
+    assert.equal(intent.kind, 'direct');
+    assert.equal(intent.skipLlm, true);
+    assert.equal(toolOf(intent), 'open_weekly_report');
+  });
+
+  it('固定口令：/打开周报 → open_weekly_report', () => {
+    const intent = resolveIntent('/打开周报', chat);
+    assert.equal(intent.kind, 'direct');
+    assert.equal(toolOf(intent), 'open_weekly_report');
+  });
+
   it('固定口令：/周报插入任务 → insert_weekly_report_task', () => {
     const intent = resolveIntent('/周报插入任务', chat);
     assert.equal(intent.kind, 'direct');
@@ -149,12 +156,6 @@ describe('resolveIntent (chat / 强命令)', () => {
       assert.equal((intent.toolCall.arguments as { featureName?: string }).featureName, '单据套件');
       assert.equal(intent.source, 'pattern-weekly-task');
     }
-  });
-
-  it('自然语言知识问题 → llm（不再 knowledge 直达）', () => {
-    const intent = resolveIntent('如何使用 AdvanceGrid 条件格式化', chat);
-    assert.equal(intent.kind, 'llm');
-    assert.equal(intent.skipLlm, false);
   });
 
   it('/未知口令 → unresolved', () => {

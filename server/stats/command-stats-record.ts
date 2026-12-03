@@ -3,7 +3,6 @@ import {
   buildChatCommandStat,
   buildDeployNovaPretestStat,
   buildDeployStat,
-  buildKnowledgeImportStat,
   buildMergeStat,
   buildOpenUrlStat,
   buildWorkflowEmbeddedStat,
@@ -42,8 +41,4 @@ export function recordMerge(repo: string, route: string): void {
 
 export function recordOpenUrl(route: string): void {
   recordCommandStat(buildOpenUrlStat(route));
-}
-
-export function recordKnowledgeImport(route: string): void {
-  recordCommandStat(buildKnowledgeImportStat(route));
 }

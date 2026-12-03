@@ -24,7 +24,7 @@ export type ExecuteCommandResult =
   | {
       ok: true;
       code: 'executed';
-      intentKind: 'direct' | 'knowledge';
+      intentKind: 'direct';
       source: string;
       toolCall: ToolCall;
       rewritten: boolean;

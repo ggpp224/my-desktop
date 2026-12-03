@@ -11,7 +11,6 @@
 - **模型能力**：支持本地 Ollama 与外部 Gemini 双模式；支持运行时切换本地模型、测试 Gemini 连通性。
 - **工作流能力**：支持完整工作流执行、单步执行、内嵌终端会话（可新增/关闭子终端并轮询输出）。
 - **开发工具能力**：Shell 执行、浏览器打开、Jenkins 触发部署与状态查询、项目在 IDE 中打开/关闭。
-- **知识库能力**：支持私人知识库目录导入、索引重建、来源文档打开与文档内相对链接跳转。
 - **协同能力**：Jira 固定查询（我的 bug / 线上 bug / 本周完成 / 本周经我手 bug）、Wiki 周报定位/抓取/创建下周页、周报自动编写、组内总结生成。
 - **工程辅助能力**：Cursor 用量查询与 Cookie 自动同步；命令历史持久化（`runtime/command-history.json`）；主题持久化。
 - **MF 联调 / Domain Entry**：顶部常驻「MF 联调」页签管理微前端 remoteEntry 覆盖（`local`/`inte` 等）；配合 `bridges/ccweb-desktop-bridge.user.js` 写入业务页 localStorage。
@@ -24,9 +23,8 @@
 - **主题系统**：新增浅色/深色/高对比主题切换，前端会记忆上次主题。
 - **模型设置面板**：新增本地/外部模式切换；Gemini API Key、模型、Base URL 可视化配置与连通性测试。
 - **流式体验增强**：`/agent/chat/stream` 增加 `llm_delta`、`tool_progress`、`token_usage` 事件，聊天体验更平滑。
-- **知识库闭环**：新增 `POST /knowledge-base/import` 导入本地 Markdown，支持从引用直接打开原文 `GET /knowledge-base/document`。
 - **内嵌终端增强**：`/workflow/:workflowName/embedded` 启动会话，支持会话恢复、新增页签、输入/输出轮询、尺寸同步与关闭回收。
-- **Markdown 转 PDF**：新增 `md生成pdf` 指令与独立页签，可选择本地 `.md` 并在本机下载目录生成同名 `.pdf`，支持 GitLab 风格排版、代码高亮与 Mermaid 图渲染。
+- **Markdown 转 PDF**：新增 `md生成pdf` 指令与独立页签，可选择本地 `.md` 或粘贴绝对路径，并在本机下载目录生成同名 `.pdf`，支持 GitLab 风格排版、代码高亮与 Mermaid 图渲染。
 - **`/` 强命令路由**：Chat 中 `/开始工作`、`/部署 nova`、`/统计常用指令` 等由 IntentResolver 直接执行；无 `/` 的输入一律交给 LLM。
 
 ## 环境要求
@@ -34,10 +32,6 @@
 - Node.js `>=18`
 - macOS（主流程优先；部分能力依赖本机客户端与 `open -a`）
 - Ollama（本地模式）
-- 知识库必备 Ollama 模型：
-  - `bge-m3`（向量嵌入，必需）
-  - `qwen2.5-coder:14b`（预处理抽取 metadata，推荐）
-  - `qwen2.5:7b`（知识库问答，默认）
 - 可选：Gemini API Key（外部模型模式）
 
 ## 快速开始
@@ -56,38 +50,11 @@ npm install
 npm run verify-ollama
 ```
 
-### 2.1)（强烈建议）预拉取知识库模型
+### 2.1)（建议）预拉取 Chat 模型
 
 ```bash
-# 知识库向量模型（必需）
-ollama pull bge-m3
-
-# 知识库默认问答模型
-ollama pull qwen2.5:7b
-
-# 知识库默认预处理模型（推荐）
-ollama pull qwen2.5-coder:14b
-```
-
-### 2.2) 一键自检知识库模型是否齐全
-
-```bash
-# AI 生成 By Peng.Guo
-required_models=("bge-m3" "qwen2.5:7b" "qwen2.5-coder:14b")
-installed="$(ollama list | awk 'NR>1 {print $1}')"
-missing=()
-for model in "${required_models[@]}"; do
-  echo "$installed" | rg -q "^${model}$" || missing+=("$model")
-done
-if [ ${#missing[@]} -eq 0 ]; then
-  echo "知识库模型检查通过：全部已安装"
-else
-  echo "缺少模型：${missing[*]}"
-  echo "请执行："
-  for model in "${missing[@]}"; do
-    echo "  ollama pull ${model}"
-  done
-fi
+# 默认本地对话模型（与 OLLAMA_MODEL 一致）
+ollama pull qwen2.5
 ```
 
 ### 3) 启动开发模式
@@ -159,7 +126,6 @@ npm run sdk:pr-review -- --base main --model default
 - **模型**
   - `OLLAMA_BASE`、`OLLAMA_MODEL`
   - `GEMINI_API_KEY` 或 `GOOGLE_API_KEY`
-  - 知识库：`KB_CHAT_MODEL`、`KB_INGEST_MODEL`、`KB_EMBED_MODEL`
 - **服务**
   - `API_PORT`、`SHELL_CWD`
 - **Jenkins**
@@ -183,50 +149,6 @@ npm run sdk:pr-review -- --base main --model default
 
 完整环境变量说明见：`.cursor/rules/env-constants.mdc`。
 
-## 知识库（重点）
-
-知识库链路为：Markdown 导入 -> 预处理（抽取 metadata）-> 向量索引 -> 混合检索（向量+关键词）-> 重排 -> 引用回传。
-
-### 1) 数据来源与索引目录
-
-- 文档来源目录：`KB_DOC_DIRS`（默认 `doc,docs,runtime/private-kb`）
-- 索引持久化目录：`KB_PERSIST_DIR`（默认 `runtime/knowledge-index`）
-- 导入私人知识库：`POST /knowledge-base/import`
-  - 默认会导入到 `runtime/private-kb/import-latest`
-  - 同一导入目录会先清理再写入，避免历史脏文件干扰
-
-### 2) 全量重建 vs 增量重建
-
-- `重建知识库索引`：全量重建；所有文档重走预处理 + 向量构建。
-- `增量重建知识库索引`：按文档指纹增量预处理。
-  - 未变化文档复用缓存（`ingestion-cache.json`）
-  - 仍会重建当前索引快照（保证结果一致性）
-  - UI 会显示历史缓存数、本次已处理/复用、处理中项
-
-### 3) 查询策略（当前默认）
-
-- `KB_TOP_K=7`：最终引用条数上限
-- `KB_HYBRID_TOP_K=4`：向量/关键词各自候选规模
-- `KB_HYBRID_ALPHA=0.4`：向量权重 0.4，关键词权重 0.6
-- `KB_RERANK_MODE=rule`：默认规则重排（本地稳定）
-- `KB_RERANK_POOL_SIZE=24`：重排候选池大小
-- `KB_QUERY_ALLOW_STALE_INDEX=1`（默认）：签名不一致时允许回退上次可用索引，避免重启后直接查询失败
-
-### 4) 调试与排障（建议保留）
-
-- `KB_RULE_PATCH_DEBUG=1`：输出关键规则补丁候选、入选、missing 判定日志
-- 常见失败与处理：
-  - 报“检测到知识库文档已变化”：先执行一次索引重建；如仅重启后出现，确认索引目录与文档目录未漂移
-  - 引用来源偏题：先看 `KB_HYBRID_ALPHA` 与重排模式，再看日志中 Top candidates 是否被入口文档挤占
-  - 模型重排不可用：`KB_RERANK_MODE=rule` 可稳定回退
-
-## RAG 性能优化建议
-
-- **14B 模型建议**：在启动应用前设置 `OLLAMA_KV_CACHE_TYPE=q8_0`（显存更充裕时可选 `q4_0`），降低 KV Cache 显存压力。
-- **Flash Attention**：知识库链路默认读取 `KB_FLASH_ATTENTION=1`，建议保持开启。
-- **上下文窗口保护**：通过 `KB_CONTEXT_WINDOW` 控制 query 阶段窗口，避免长文档导致显存溢出并回退 CPU。
-- **索引重建脚本**：`node --loader tsx agent/knowledge/rebuild-index.ts`，强制重建可加 `--force`。
-
 ## 常用能力入口
 
 - **自然语言能力清单**：`docs/可用指令.md`
@@ -245,7 +167,6 @@ npm run sdk:pr-review -- --base main --model default
 - 升级依赖：`升级集测react18的nova版本`、`升级集测react18的mdf-report版本`
 - 部署：`/部署 nova 分支是 sprint-260326`
 - 合并：`合并 biz-solution` / `合并 biz-solution 集测`
-- 知识库：`增量重建知识库索引`、`重建知识库索引`
 - 查询：`我的bug`、`我的任务`、`本周已完成任务`
 - 周报：`周报`、`创建周报页面`、`写周报`、`组内总结`
 - Cursor：`cursor用量`、`cursor今日用量`

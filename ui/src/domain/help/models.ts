@@ -10,7 +10,6 @@ export type HelpSection =
   | 'Cursor'
   | 'IDE 打开'
   | 'IDE 关闭'
-  | '知识库'
   | '其他';
 
 export interface HelpCommandItem {

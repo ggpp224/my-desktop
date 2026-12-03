@@ -44,9 +44,32 @@ body {
   color: #0969da;
 }
 
+.gitlab-markdown-body.markdown-body table {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  table-layout: fixed !important;
+}
+
 .gitlab-markdown-body.markdown-body table th,
 .gitlab-markdown-body.markdown-body table td {
   border-color: #d0d7de;
+  max-width: 0;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+  vertical-align: top;
+  overflow: hidden;
+}
+
+.gitlab-markdown-body.markdown-body table td code,
+.gitlab-markdown-body.markdown-body table th code,
+.gitlab-markdown-body.markdown-body table td tt,
+.gitlab-markdown-body.markdown-body table th tt {
+  display: inline;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
 }
 
 .gitlab-markdown-body.markdown-body table tr {

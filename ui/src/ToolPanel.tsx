@@ -49,19 +49,13 @@ const TOOL_GROUPS: ToolGroup[] = [
     ],
   },
   {
-    title: '知识库',
+    title: '页签 / 联调',
     tools: [
-      { name: 'open_knowledge_base_manager', desc: '打开私人知识库管理页（如：添加私人知识库）' },
       { name: 'open_command_stats', desc: '打开指令统计页签（如：统计常用指令）' },
       { name: 'open_md_to_pdf', desc: '打开 MD 生成 PDF 页签（如：md生成pdf）' },
       { name: 'open_integration_test_runner', desc: '打开运行集成用例页签（如：运行集成用例）' },
       { name: 'open_domain_entry_panel', desc: '打开 MF 联调页签（如：打开MF联调）' },
       { name: 'apply_domain_entry_env', desc: '业务环境壳域切本地（如：切到本地联调、test联调切本地）' },
-      { name: 'list_knowledge_docs', desc: '列出知识库文档（如：知识库有哪些文档）' },
-      { name: 'query_knowledge_base', desc: '查询知识库内容（如：文档里如何配置）' },
-      { name: 'incremental_rebuild_knowledge_base_index', desc: '增量重建索引（如：增量重建知识库索引）' },
-      { name: 'rebuild_knowledge_base_index', desc: '全量重建索引（如：重建知识库索引）' },
-      { name: 'clear_private_knowledge_base', desc: '清空私人知识库（如：清除私人知识库）' },
     ],
   },
   {

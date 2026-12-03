@@ -7,10 +7,8 @@ import { LogsPanel } from './LogsPanel';
 import type { WorkTerminal } from './MyWorkPanel';
 
 const MyWorkPanel = lazy(() => import('./MyWorkPanel').then((m) => ({ default: m.MyWorkPanel })));
-import { KnowledgeBasePanel } from './KnowledgeBasePanel';
 import { CommandStatsPanel } from './CommandStatsPanel';
 import { CommandCapabilityPanel } from './CommandCapabilityPanel';
-import { KnowledgeDocPanel } from './KnowledgeDocPanel';
 import { MdToPdfPanel } from './MdToPdfPanel';
 import { IntegrationTestPanel } from './IntegrationTestPanel';
 import { GrafanaLogsPanel } from './GrafanaLogsPanel';
@@ -30,7 +28,7 @@ import { getHelpCodebook, getHelpCommands } from './infrastructure/help/helpCata
 
 const DEFAULT_API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:41738';
 const MY_WORK_SESSION_STORAGE_KEY = 'ai-dev-control-center:my-work-session-id';
-type HeaderTab = { key: string; label: string; docPath?: string };
+type HeaderTab = { key: string; label: string };
 const HEADER_TABS: HeaderTab[] = [
   { key: 'workspace', label: 'AI Dev Control Center' },
   { key: 'domain-entry', label: 'MF 联调' },
@@ -46,10 +44,14 @@ declare global {
       onApiPortChanged?: (handler: (apiBase: string) => void) => () => void;
       onApiChildExited?: (handler: () => void) => () => void;
       pickMdFile?: () => Promise<{ canceled: boolean; filePath?: string }>;
-      generateMdPdf?: (mdFilePath: string) => Promise<{
+      generateMdPdf?: (
+        mdFilePath: string,
+        options?: { contentWidthMm?: number; contentHeightMm?: number }
+      ) => Promise<{
         success: boolean;
         mdPath?: string;
         pdfPath?: string;
+        pageSizeMm?: { widthMm: number; heightMm: number };
         error?: string;
       }>;
     };
@@ -296,14 +298,6 @@ export default function App() {
     setActiveHeaderTab('my-work');
   };
 
-  const openKnowledgeBaseTab = () => {
-    setHeaderTabs((prev) => {
-      if (prev.some((tab) => tab.key === 'knowledge-base')) return prev;
-      return [...prev, { key: 'knowledge-base', label: '私人知识库' }];
-    });
-    setActiveHeaderTab('knowledge-base');
-  };
-
   const openCommandStatsTab = () => {
     setHeaderTabs((prev) => {
       if (prev.some((tab) => tab.key === 'command-stats')) return prev;
@@ -346,18 +340,6 @@ export default function App() {
       return [...prev, { key: 'command-capability', label: '支持指令明细' }];
     });
     setActiveHeaderTab('command-capability');
-  };
-
-  const openKnowledgeDocTab = (docPath: string) => {
-    const normalized = docPath.trim();
-    if (!normalized) return;
-    const tabKey = `knowledge-doc:${normalized}`;
-    const tabLabel = `文档：${normalized.split('/').filter(Boolean).pop() ?? '详情'}`;
-    setHeaderTabs((prev) => {
-      if (prev.some((tab) => tab.key === tabKey)) return prev;
-      return [...prev, { key: tabKey, label: tabLabel, docPath: normalized }];
-    });
-    setActiveHeaderTab(tabKey);
   };
 
   const closeHeaderTab = async (tabKey: string) => {
@@ -637,23 +619,16 @@ export default function App() {
               apiBase={apiBase}
               addLog={addLog}
               onStartWorkEmbedded={onStartWorkEmbedded}
-              onOpenKnowledgeBase={openKnowledgeBaseTab}
               onOpenCommandStats={openCommandStatsTab}
               onOpenMdToPdf={openMdToPdfTab}
               onOpenIntegrationTest={openIntegrationTestTab}
               onOpenDomainEntry={openDomainEntryTab}
               onOpenGrafanaLogs={openGrafanaLogsTab}
-              onOpenKnowledgeDoc={openKnowledgeDocTab}
               llmRuntimeMode={llmMode}
               agentChatLlmBody={agentChatLlmBody}
               themeTokens={themeTokens}
             />
           </div>
-          {activeHeaderTab === 'knowledge-base' && (
-            <div style={{ flex: 1, minHeight: 0, width: '100%', height: '100%', display: 'flex', overflow: 'hidden' }}>
-              <KnowledgeBasePanel apiBase={apiBase} addLog={addLog} themeTokens={themeTokens} />
-            </div>
-          )}
           {activeHeaderTab === 'command-stats' && (
             <div style={{ flex: 1, minHeight: 0, width: '100%', height: '100%', display: 'flex', overflow: 'hidden' }}>
               <CommandStatsPanel apiBase={apiBase} themeTokens={themeTokens} />
@@ -677,16 +652,6 @@ export default function App() {
           {activeHeaderTab === 'command-capability' && (
             <div style={{ flex: 1, minHeight: 0, width: '100%', height: '100%', display: 'flex', overflow: 'hidden' }}>
               <CommandCapabilityPanel apiBase={apiBase} themeTokens={themeTokens} />
-            </div>
-          )}
-          {activeHeaderTab.startsWith('knowledge-doc:') && (
-            <div style={{ flex: 1, minHeight: 0, width: '100%', height: '100%', display: 'flex', overflow: 'hidden' }}>
-              <KnowledgeDocPanel
-                apiBase={apiBase}
-                sourcePath={headerTabs.find((tab) => tab.key === activeHeaderTab)?.docPath ?? ''}
-                themeTokens={themeTokens}
-                onOpenKnowledgeDoc={openKnowledgeDocTab}
-              />
             </div>
           )}
           {/* AI 生成 By Peng.Guo：MF 联调常驻挂载，切换页签保留草稿状态 */}

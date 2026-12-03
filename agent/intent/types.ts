@@ -13,7 +13,6 @@ export type IntentSource =
   | 'pattern-composite'
   | 'pattern-weekly-task'
   | 'pattern-grafana-logs'
-  | 'knowledge-qa'
   | 'command-unresolved'
   | 'llm-full'
   | 'llm-scoped'
@@ -27,13 +26,6 @@ export type ResolvedIntent =
       source: IntentSource;
       toolCall: ToolCall;
       tool: string;
-      skipLlm: true;
-    }
-  | {
-      kind: 'knowledge';
-      source: 'knowledge-qa';
-      toolCall: ToolCall;
-      tool: 'query_knowledge_base';
       skipLlm: true;
     }
   | {

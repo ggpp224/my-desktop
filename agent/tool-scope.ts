@@ -22,15 +22,12 @@ function filterToolsByNames(names: readonly string[]): AgentToolDefinition[] {
 export type AgentToolScope = {
   tools: AgentToolDefinition[];
   /** 供日志/debug */
-  mode: 'direct' | 'knowledge' | 'unresolved' | 'llm-full' | 'llm-scoped' | 'llm-no-terminal';
+  mode: 'direct' | 'unresolved' | 'llm-full' | 'llm-scoped' | 'llm-no-terminal';
 };
 
 export function resolveToolsFromIntent(intent: ResolvedIntent, userMessage: string): AgentToolScope {
   if (intent.kind === 'direct') {
     return { tools: [], mode: 'direct' };
-  }
-  if (intent.kind === 'knowledge') {
-    return { tools: [], mode: 'knowledge' };
   }
   if (intent.kind === 'unresolved') {
     return { tools: [], mode: 'unresolved' };

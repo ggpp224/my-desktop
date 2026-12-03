@@ -70,7 +70,17 @@ function migrate(db: Database.Database): void {
 function getDb(): Database.Database {
   if (!dbInstance) {
     ensureRuntimeDir();
-    dbInstance = new Database(DB_PATH);
+    try {
+      dbInstance = new Database(DB_PATH);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/NODE_MODULE_VERSION|was compiled against a different Node\.js version/i.test(msg)) {
+        throw new Error(
+          `指令统计 SQLite 原生模块与当前 Node 不匹配。请在项目根执行：npm rebuild better-sqlite3，然后重启应用。原始错误：${msg}`
+        );
+      }
+      throw err;
+    }
     dbInstance.pragma('journal_mode = WAL');
     migrate(dbInstance);
   }

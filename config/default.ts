@@ -163,48 +163,6 @@ export const config = {
     /** sudo 密码；留空则在系统终端中手动输入 */
     sudoPassword: process.env.MACOSTUNMODE_SUDO_PASSWORD ?? '',
   },
-  knowledgeBase: {
-    /** 问答模型（Ollama） */
-    chatModel: process.env.KB_CHAT_MODEL || 'qwen2.5:7b',
-    /** 预处理模型（用于 metadata extraction，速度/质量平衡默认 14B） */
-    ingestModel: process.env.KB_INGEST_MODEL || 'qwen2.5-coder:14b',
-    /** 嵌入模型（Ollama） */
-    embedModel: process.env.KB_EMBED_MODEL || 'bge-m3',
-    /** 索引持久化目录（绝对路径优先） */
-    persistDir: process.env.KB_PERSIST_DIR || 'runtime/knowledge-index',
-    /** Parent 节点大小（近似 token） */
-    parentChunkTokens: Math.max(256, Number(process.env.KB_PARENT_CHUNK_TOKENS) || 1536),
-    /** Child 节点大小（近似 token） */
-    childChunkTokens: Math.max(64, Number(process.env.KB_CHILD_CHUNK_TOKENS) || 512),
-    /** Child 切片重叠大小（近似 token） */
-    chunkOverlapTokens: Math.max(16, Number(process.env.KB_CHUNK_OVERLAP_TOKENS) || 32),
-    /** 上下文窗口大小（num_ctx），默认 3072 */
-    numCtx: Math.max(2048, Number(process.env.KB_NUM_CTX) || 3072),
-    /** Query 阶段的最大上下文窗口，防止长文档撑爆显存 */
-    contextWindow: Math.max(2048, Number(process.env.KB_CONTEXT_WINDOW) || 4096),
-    /** 是否启用 Flash Attention */
-    flashAttention: ['1', 'true', 'yes', 'on'].includes(String(process.env.KB_FLASH_ATTENTION || '1').toLowerCase()),
-    /** 检索召回条数 */
-    topK: Math.max(1, Number(process.env.KB_TOP_K) || 7),
-    /** 混合检索候选数量 */
-    hybridTopK: Math.max(2, Number(process.env.KB_HYBRID_TOP_K) || 4),
-    /** Hybrid Search 的向量权重（关键词权重 = 1 - alpha） */
-    hybridAlpha: Math.max(0, Math.min(1, Number(process.env.KB_HYBRID_ALPHA) || 0.4)),
-    /** RRF 融合参数（越大越平滑） */
-    rrfK: Math.max(10, Number(process.env.KB_RRF_K) || 50),
-    /** 引用片段最大字符数 */
-    maxSnippetChars: Math.max(80, Number(process.env.KB_MAX_SNIPPET_CHARS) || 280),
-    /** 重排模式：model（本地模型重排）或 rule（规则重排） */
-    rerankMode: (process.env.KB_RERANK_MODE || 'rule').toLowerCase() === 'model' ? 'model' : 'rule',
-    /** 本地模型重排使用的 Ollama 模型（推荐 bge-reranker-v2-m3） */
-    rerankModel: process.env.KB_RERANK_MODEL || 'bge-reranker-v2-m3',
-    /** 进入重排的候选池大小 */
-    rerankPoolSize: Math.max(4, Number(process.env.KB_RERANK_POOL_SIZE) || 24),
-    /** 单次知识库查询超时（毫秒），避免工具阶段长时间无响应 */
-    queryTimeoutMs: Math.max(5000, Number(process.env.KB_QUERY_TIMEOUT_MS) || 300000),
-    /** 知识库问答 / 预处理 / 重排：宜偏低，减少胡编 */
-    temperature: parseOllamaTemperatureFromEnv('OLLAMA_KB_TEMPERATURE', 0.1),
-  },
   techDigest: {
     githubLimit: Math.max(1, Number(process.env.TECH_DIGEST_GITHUB_LIMIT) || 50),
     hnLimit: Math.max(1, Number(process.env.TECH_DIGEST_HN_LIMIT) || 30),

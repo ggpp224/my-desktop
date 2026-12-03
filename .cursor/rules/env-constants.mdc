@@ -18,7 +18,6 @@ alwaysApply: false
 | `OLLAMA_BASE` | Ollama 服务地址 | `http://localhost:11434` |
 | `OLLAMA_MODEL` | 默认模型名 | `qwen2.5:3b` |
 | `OLLAMA_AGENT_TEMPERATURE` | Chat Agent 工具路由 temperature，宜 `0` 减少同指令偶发不调 tool | `0` |
-| `OLLAMA_KB_TEMPERATURE` | 知识库问答/预处理/重排 temperature，宜偏低 | `0.1` |
 | `OLLAMA_WEEKLY_REPORT_TEMPERATURE` | 写周报生成 temperature | `0.4` |
 | `OLLAMA_TEAM_SUMMARY_TEMPERATURE` | 组内总结生成 temperature | `0.4` |
 | `OLLAMA_TECH_DIGEST_TEMPERATURE` | 技术趋势页签 digest 分析 temperature | `0.3` |
@@ -75,13 +74,6 @@ alwaysApply: false
 | `GEMINI_SOCKS_URL` | 可选：仅 SOCKS 时代理地址，优先级高于 `ALL_PROXY` 等 | 例：`socks5://127.0.0.1:1081` |
 | `GEMINI_USE_MAC_SYSTEM_SOCKS` | 默认自动：在 macOS 且未配置上述 HTTP/SOCKS 环境变量时，读取 `scutil --proxy` 的系统 SOCKS；设为 `0` 可关闭 | `0` |
 | `GEMINI_CONNECT_TIMEOUT_MS` | undici **TCP 连接**超时（毫秒），默认 `120000`；仅作用于外部 Gemini 请求 | `180000` |
-
-## 一点五、知识库（config/default.ts → knowledgeBase）
-
-| 变量 | 含义 | 默认 |
-|------|------|------|
-| `KB_QUERY_TIMEOUT_MS` | 单次知识库查询超时（毫秒） | `300000`（5 分钟） |
-| `KB_CHAT_MODEL` / `KB_EMBED_MODEL` / `KB_INGEST_MODEL` 等 | 见 `.env.example`「知识库」段 | - |
 
 ## 二、Jenkins 默认分支（config/projects.ts → 部署时 BRANCH_NAME）
 

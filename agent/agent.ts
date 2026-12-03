@@ -118,7 +118,7 @@ function resolveToolCallsFromIntent(
   projects: ReturnType<typeof getAllProjects>,
   allowPatternFallback: boolean
 ): ToolCall[] {
-  if (intent.kind === 'direct' || intent.kind === 'knowledge') {
+  if (intent.kind === 'direct') {
     return [intent.toolCall];
   }
   if (intent.kind === 'unresolved') {

@@ -168,9 +168,6 @@ export function formatIntentLogLine(intent: ResolvedIntent): string {
   if (intent.kind === 'direct') {
     return `[intent] kind=direct source=${intent.source} tool=${intent.tool} skip_llm=true`;
   }
-  if (intent.kind === 'knowledge') {
-    return `[intent] kind=knowledge source=knowledge-qa tool=query_knowledge_base skip_llm=true`;
-  }
   if (intent.kind === 'unresolved') {
     return `[intent] kind=unresolved source=command-unresolved spoken=${JSON.stringify(intent.spoken)} skip_llm=true`;
   }

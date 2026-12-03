@@ -1,7 +1,7 @@
 /* AI 生成 By Peng.Guo */
 import { createHash } from 'node:crypto';
 
-export type CommandStatSource = 'chat' | 'workflow' | 'deploy' | 'merge' | 'browser' | 'knowledge';
+export type CommandStatSource = 'chat' | 'workflow' | 'deploy' | 'merge' | 'browser';
 
 export type CommandStatEventInput = {
   canonicalKey: string;
@@ -253,11 +253,3 @@ export function buildOpenUrlStat(route: string): CommandStatEventInput {
   };
 }
 
-export function buildKnowledgeImportStat(route: string): CommandStatEventInput {
-  return {
-    canonicalKey: 'knowledge:import',
-    displayLabel: '导入私人知识库',
-    source: 'knowledge',
-    route,
-  };
-}

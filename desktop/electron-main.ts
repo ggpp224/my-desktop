@@ -51,11 +51,24 @@ ipcMain.handle('pick-md-file', async () => {
   return { canceled: false as const, filePath: result.filePaths[0] };
 });
 
-/** MD → PDF：输出到本机下载目录的 GitLab 风格 PDF */
-ipcMain.handle('generate-md-pdf', async (_event, mdFilePath: unknown) => {
+function parseMdPdfLayoutOptions(raw: unknown): { contentWidthMm?: number; contentHeightMm?: number } | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as { contentWidthMm?: unknown; contentHeightMm?: unknown };
+  const layout: { contentWidthMm?: number; contentHeightMm?: number } = {};
+  if (typeof obj.contentWidthMm === 'number' && Number.isFinite(obj.contentWidthMm)) {
+    layout.contentWidthMm = obj.contentWidthMm;
+  }
+  if (typeof obj.contentHeightMm === 'number' && Number.isFinite(obj.contentHeightMm)) {
+    layout.contentHeightMm = obj.contentHeightMm;
+  }
+  return layout.contentWidthMm != null || layout.contentHeightMm != null ? layout : undefined;
+}
+
+/** MD → PDF：输出到本机下载目录的 GitLab 风格 PDF；可选 contentWidthMm 加大屏读宽度 */
+ipcMain.handle('generate-md-pdf', async (_event, mdFilePath: unknown, options?: unknown) => {
   const path = typeof mdFilePath === 'string' ? mdFilePath.trim() : '';
   if (!path) return { success: false, error: '缺少文件路径' };
-  return generateMdPdfFromSource(path);
+  return generateMdPdfFromSource(path, parseMdPdfLayoutOptions(options));
 });
 
 function getProjectRoot(): string {

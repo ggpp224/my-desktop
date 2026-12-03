@@ -3,18 +3,6 @@ export const toolsSchema = [
   {
     type: 'function' as const,
     function: {
-      name: 'open_knowledge_base_manager',
-      description:
-        '打开私人知识库管理页签。用户说「添加私人知识库」时调用，无参数',
-      parameters: {
-        type: 'object',
-        properties: {},
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
       name: 'open_command_stats',
       description: '打开指令统计页签。用户说「统计常用指令」时调用，以图表展示常用指令次数，无参数',
       parameters: {
@@ -28,7 +16,7 @@ export const toolsSchema = [
     function: {
       name: 'open_md_to_pdf',
       description:
-        '打开 MD 生成 PDF 页签。用户说「md生成pdf」「MD生成PDF」时调用；页签内可上传/选择 .md 并在本机下载目录生成 GitLab 风格 PDF，无参数',
+        '打开 MD 生成 PDF 页签。用户说「md生成pdf」「MD生成PDF」时调用；页签内可上传/选择 .md 或粘贴绝对路径，并在本机下载目录生成 GitLab 风格 PDF，无参数',
       parameters: {
         type: 'object',
         properties: {},
@@ -90,69 +78,6 @@ export const toolsSchema = [
       parameters: {
         type: 'object',
         properties: {},
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'clear_private_knowledge_base',
-      description:
-        '清除私人知识库。用户说「清除私人知识库」「清空私人知识库」时调用；删除 runtime/private-kb 下已导入文档并清理知识库索引',
-      parameters: {
-        type: 'object',
-        properties: {},
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'rebuild_knowledge_base_index',
-      description:
-        '重建私人知识库索引。用户说「重建知识库索引」时调用，无参数',
-      parameters: {
-        type: 'object',
-        properties: {},
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'incremental_rebuild_knowledge_base_index',
-      description:
-        '增量重建私人知识库索引。用户说「增量重建知识库索引」时调用，无参数；仅重算变更文档预处理并重建索引',
-      parameters: {
-        type: 'object',
-        properties: {},
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'list_knowledge_docs',
-      description:
-        '列出所有已添加到知识库的文档。用户说「已添加到知识库的文档」「知识库有哪些文档」「查看知识库文档列表」时调用，无参数',
-      parameters: {
-        type: 'object',
-        properties: {},
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'query_knowledge_base',
-      description:
-        '查询本地知识库（默认 runtime/private-kb 下 Markdown 文档）并返回可引用答案。用户问「如何使用」「文档里怎么配置」等说明类问题时调用',
-      parameters: {
-        type: 'object',
-        required: ['question'],
-        properties: {
-          question: { type: 'string', description: '用户的知识库问题原文' },
-        },
       },
     },
   },

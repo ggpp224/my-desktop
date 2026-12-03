@@ -15,7 +15,8 @@ import {
 } from './domain/deploy/formatDeployToolSummary';
 import type { DeployPollingTarget } from './domain/deploy/models';
 import { LinkifiedText } from './view/LinkifiedText';
-import { isLikelyMarkdown, MarkdownRenderer } from './view/MarkdownRenderer';
+import { MarkdownRenderer } from './view/MarkdownRenderer';
+import { resolveChatMessageFormat } from './domain/chat/chatMessageFormat';
 import { Button } from './view/Button';
 import { IconButton } from './view/IconButton';
 import { startDeployPolling } from './viewmodel/deploy/useDeployPolling';
@@ -143,45 +144,6 @@ type InsertWeeklyReportTaskPayload = {
   targetUrl?: string;
   versionNumber?: number;
 };
-type KnowledgeCitation = {
-  path?: string;
-  score?: number;
-  snippet?: string;
-};
-type KnowledgeBasePayload = {
-  success?: boolean;
-  answer?: string;
-  citations?: KnowledgeCitation[];
-  docsCount?: number;
-  model?: { chat?: string; embed?: string };
-  error?: string;
-};
-type RebuildKnowledgeBasePayload = {
-  success?: boolean;
-  docsCount?: number;
-  error?: string;
-};
-// AI 生成 By Peng.Guo
-type ClearPrivateKnowledgeBasePayload = {
-  success?: boolean;
-  removedDocsDir?: string;
-  removedIndexDir?: string;
-  error?: string;
-};
-// AI 生成 By Peng.Guo
-type KnowledgeDocItem = {
-  id?: string;
-  filePath?: string;
-  relativePath?: string;
-  size?: number;
-  modifiedAt?: string;
-};
-type ListKnowledgeDocsPayload = {
-  success?: boolean;
-  docs?: KnowledgeDocItem[];
-  totalCount?: number;
-  error?: string;
-};
 
 type NpmDistTagItem = {
   tag?: string;
@@ -234,78 +196,15 @@ type LiveTokenMetrics = {
   speedTps: number;
 };
 
-// AI 生成 By Peng.Guo：知识库重建专用实时反馈模型
-type KnowledgeRebuildProgress = {
-  cacheTotal: number;
-  preprocessDone: Array<{ doc: string; status: 'done' | 'reused' }>;
-  preprocessCurrent?: string;
-  vectorDone: string[];
-  vectorCurrent?: string;
-};
-
-type KbProgressEvent = {
-  stage: 'preprocess' | 'vector' | 'summary';
-  status: 'start' | 'done' | 'reused' | 'cache_total';
-  doc?: string;
-  count?: number;
-};
-
-function parseKbProgressEvent(message?: string): KbProgressEvent | null {
-  const text = (message ?? '').trim();
-  if (!text.startsWith('[KB_PROGRESS]')) return null;
-  const stageMatch = text.match(/stage=(preprocess|vector|summary)/);
-  const statusMatch = text.match(/status=(start|done|reused|cache_total)/);
-  const summaryCountMatch = text.match(/count=(\d+)/);
-  const docMatch = text.match(/doc=([^\s]+)/);
-  const stage = stageMatch?.[1];
-  const status = statusMatch?.[1];
-  const doc = docMatch?.[1];
-  if (!stage || !status) return null;
-  if (stage === 'summary' && status === 'cache_total') {
-    return {
-      stage: 'summary',
-      status: 'cache_total',
-      count: Number(summaryCountMatch?.[1] ?? 0),
-    };
-  }
-  if (!doc) return null;
-  return {
-    stage: stage as KbProgressEvent['stage'],
-    status: status as KbProgressEvent['status'],
-    doc,
-  };
-}
-
-// AI 生成 By Peng.Guo：将引用来源压缩展示，避免次要信息占据过多空间
-function getCitationLabel(sourcePath?: string): string {
-  const raw = (sourcePath ?? '').trim();
-  if (!raw) return '未知来源';
-  const normalized = raw.replace(/\\/g, '/');
-  const tail = normalized.split('/').filter(Boolean).slice(-2).join('/');
-  return tail || normalized;
-}
-
-// AI 生成 By Peng.Guo：摘要行仅保留可扫读的一行文本预览
-function getCitationPreview(snippet?: string): string {
-  const text = (snippet ?? '')
-    .replace(/[`#>*_\-\[\]\(\)!]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!text) return '--';
-  return text.length > 96 ? `${text.slice(0, 96)}...` : text;
-}
-
 interface ChatPanelProps {
   apiBase: string;
   addLog: (line: string) => void;
   onStartWorkEmbedded: (payload: { sessionId: string; terminals: WorkTerminal[] }) => void;
-  onOpenKnowledgeBase: () => void;
   onOpenCommandStats: () => void;
   onOpenMdToPdf: () => void;
   onOpenIntegrationTest: () => void;
   onOpenGrafanaLogs: () => void;
   onOpenDomainEntry: () => void;
-  onOpenKnowledgeDoc: (sourcePath: string) => void;
   /** 本地 Ollama / 外部 Gemini */
   llmRuntimeMode: LlmRuntimeMode;
   /** 外部模式且已填 Key 时传入，随请求发往本机后端 */
@@ -514,53 +413,6 @@ function extractInsertWeeklyReportTaskResult(toolResults?: unknown[]): InsertWee
   return row.result as InsertWeeklyReportTaskPayload;
 }
 
-function extractKnowledgeBaseResult(toolResults?: unknown[]): KnowledgeBasePayload | null {
-  if (!Array.isArray(toolResults)) return null;
-  const row = toolResults.find(
-    (item) =>
-      (item as ToolResultItem | undefined)?.tool === 'query_knowledge_base' &&
-      (item as ToolResultItem | undefined)?.result
-  ) as ToolResultItem | undefined;
-  if (!row || typeof row.result !== 'object' || row.result == null) return null;
-  return row.result as KnowledgeBasePayload;
-}
-
-function extractRebuildKnowledgeBaseResult(toolResults?: unknown[]): RebuildKnowledgeBasePayload | null {
-  if (!Array.isArray(toolResults)) return null;
-  const row = toolResults.find(
-    (item) =>
-      ((item as ToolResultItem | undefined)?.tool === 'rebuild_knowledge_base_index' ||
-        (item as ToolResultItem | undefined)?.tool === 'incremental_rebuild_knowledge_base_index') &&
-      (item as ToolResultItem | undefined)?.result
-  ) as ToolResultItem | undefined;
-  if (!row || typeof row.result !== 'object' || row.result == null) return null;
-  return row.result as RebuildKnowledgeBasePayload;
-}
-
-// AI 生成 By Peng.Guo
-function extractClearPrivateKnowledgeBaseResult(toolResults?: unknown[]): ClearPrivateKnowledgeBasePayload | null {
-  if (!Array.isArray(toolResults)) return null;
-  const row = toolResults.find(
-    (item) =>
-      (item as ToolResultItem | undefined)?.tool === 'clear_private_knowledge_base' &&
-      (item as ToolResultItem | undefined)?.result
-  ) as ToolResultItem | undefined;
-  if (!row || typeof row.result !== 'object' || row.result == null) return null;
-  return row.result as ClearPrivateKnowledgeBasePayload;
-}
-
-// AI 生成 By Peng.Guo
-function extractListKnowledgeDocsResult(toolResults?: unknown[]): ListKnowledgeDocsPayload | null {
-  if (!Array.isArray(toolResults)) return null;
-  const row = toolResults.find(
-    (item) =>
-      (item as ToolResultItem | undefined)?.tool === 'list_knowledge_docs' &&
-      (item as ToolResultItem | undefined)?.result
-  ) as ToolResultItem | undefined;
-  if (!row || typeof row.result !== 'object' || row.result == null) return null;
-  return row.result as ListKnowledgeDocsPayload;
-}
-
 function extractNpmPackageVersionsResult(toolResults?: unknown[]): NpmPackageVersionsPayload | null {
   if (!Array.isArray(toolResults)) return null;
   const row = toolResults.find(
@@ -630,7 +482,6 @@ function renderToolResults(
   onTip: (message: string) => void,
   copyCtx: ReportCopyLlmContext,
   themeTokens: AppThemeTokens,
-  onOpenKnowledgeDoc?: (sourcePath: string) => void,
   apiBase?: string,
 ) {
   const novaVerifyMd = extractNovaUpgradeVerifyMarkdown(toolResults);
@@ -652,52 +503,6 @@ function renderToolResults(
         >
           <MarkdownRenderer markdown={novaVerifyMd} themeTokens={themeTokens} />
         </div>
-      </div>
-    );
-  }
-  // AI 生成 By Peng.Guo：列出知识库文档
-  const listDocsResult = extractListKnowledgeDocsResult(toolResults);
-  if (listDocsResult) {
-    const docs = Array.isArray(listDocsResult.docs) ? listDocsResult.docs : [];
-    return (
-      <div style={{ marginTop: 8, background: themeTokens.workspacePanelSubtleBackground, borderRadius: 6, border: `1px solid ${themeTokens.inputBorder}`, padding: 10 }}>
-        <div style={{ fontSize: 12, color: listDocsResult.success ? themeTokens.statusSuccess : themeTokens.statusError, marginBottom: 8 }}>
-          {listDocsResult.success ? '知识库文档列表' : '获取文档列表失败'}
-          {typeof listDocsResult.totalCount === 'number' ? (
-            <span style={{ color: themeTokens.textSecondary, marginLeft: 8 }}>共 {listDocsResult.totalCount} 个文档</span>
-          ) : null}
-        </div>
-        {listDocsResult.error ? (
-          <div style={{ fontSize: 12, color: themeTokens.statusError, marginBottom: 8 }}>{listDocsResult.error}</div>
-        ) : null}
-        {docs.length > 0 ? (
-          <div style={{ maxHeight: 400, overflow: 'auto' }}>
-            {docs.map((doc, idx) => (
-              <div
-                key={doc.id || idx}
-                style={{
-                  marginBottom: 8,
-                  padding: 8,
-                  borderRadius: 4,
-                  background: themeTokens.workspacePanelBackground,
-                  border: `1px solid ${themeTokens.inputBorder}`,
-                }}
-              >
-                <div style={{ fontSize: 12, color: themeTokens.tabActiveBorder, marginBottom: 4 }}>
-                  {doc.relativePath || doc.filePath || '未知路径'}
-                </div>
-                <div style={{ fontSize: 11, color: themeTokens.textSecondary, display: 'flex', gap: 12 }}>
-                  {typeof doc.size === 'number' ? (
-                    <span>大小: {(doc.size / 1024).toFixed(2)} KB</span>
-                  ) : null}
-                  {doc.modifiedAt ? (
-                    <span>修改时间: {new Date(doc.modifiedAt).toLocaleString('zh-CN')}</span>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
       </div>
     );
   }
@@ -1040,113 +845,6 @@ function renderToolResults(
     );
   }
 
-  const rebuildKb = extractRebuildKnowledgeBaseResult(toolResults);
-  if (rebuildKb) {
-    return (
-      <div style={{ marginTop: 8, background: themeTokens.workspacePanelSubtleBackground, borderRadius: 6, border: `1px solid ${themeTokens.inputBorder}`, padding: 10 }}>
-        <div style={{ fontSize: 12, color: rebuildKb.success ? themeTokens.statusSuccess : themeTokens.statusError, marginBottom: 8 }}>
-          {rebuildKb.success ? '知识库索引重建完成' : '知识库索引重建失败'}
-        </div>
-        {typeof rebuildKb.docsCount === 'number' ? (
-          <div style={{ fontSize: 12, color: themeTokens.textPrimary }}>纳入文档数：{rebuildKb.docsCount}</div>
-        ) : null}
-        {rebuildKb.error ? <div style={{ fontSize: 12, color: themeTokens.statusError, marginTop: 6 }}>{rebuildKb.error}</div> : null}
-      </div>
-    );
-  }
-  const clearKb = extractClearPrivateKnowledgeBaseResult(toolResults);
-  if (clearKb) {
-    return (
-      <div style={{ marginTop: 8, background: themeTokens.workspacePanelSubtleBackground, borderRadius: 6, border: `1px solid ${themeTokens.inputBorder}`, padding: 10 }}>
-        <div style={{ fontSize: 12, color: clearKb.success ? themeTokens.statusSuccess : themeTokens.statusError, marginBottom: 8 }}>
-          {clearKb.success ? '私人知识库已清除' : '清除私人知识库失败'}
-        </div>
-        {clearKb.removedDocsDir ? (
-          <div style={{ fontSize: 12, color: themeTokens.textPrimary }}>文档目录：{clearKb.removedDocsDir}</div>
-        ) : null}
-        {clearKb.removedIndexDir ? (
-          <div style={{ fontSize: 12, color: themeTokens.textPrimary, marginTop: 4 }}>索引目录：{clearKb.removedIndexDir}</div>
-        ) : null}
-        {clearKb.error ? <div style={{ fontSize: 12, color: themeTokens.statusError, marginTop: 6 }}>{clearKb.error}</div> : null}
-      </div>
-    );
-  }
-  const kbResult = extractKnowledgeBaseResult(toolResults);
-  if (kbResult) {
-    const citations = Array.isArray(kbResult.citations) ? kbResult.citations : [];
-    const hasAnswer = typeof kbResult.answer === 'string' && kbResult.answer.trim().length > 0;
-    return (
-      <div style={{ marginTop: 8, background: themeTokens.workspacePanelSubtleBackground, borderRadius: 6, border: `1px solid ${themeTokens.inputBorder}`, padding: 10 }}>
-        <div style={{ fontSize: 12, color: kbResult.success ? themeTokens.statusSuccess : themeTokens.statusError, marginBottom: 8 }}>
-          {kbResult.success ? '知识库命中' : '知识库查询失败'}
-          {typeof kbResult.docsCount === 'number' ? <span style={{ color: themeTokens.textSecondary, marginLeft: 8 }}>文档数：{kbResult.docsCount}</span> : null}
-          {kbResult.model?.chat ? (
-            <span style={{ color: themeTokens.textSecondary, marginLeft: 8 }}>
-              chat={kbResult.model.chat} / embed={kbResult.model.embed ?? '--'}
-            </span>
-          ) : null}
-        </div>
-        {kbResult.error ? <div style={{ fontSize: 12, color: themeTokens.statusError, marginBottom: 8 }}>{kbResult.error}</div> : null}
-        {hasAnswer ? (
-          <div style={{ marginBottom: citations.length ? 10 : 0 }}>
-            {isLikelyMarkdown(kbResult.answer ?? '') ? (
-              <MarkdownRenderer markdown={kbResult.answer ?? ''} themeTokens={themeTokens} />
-            ) : (
-              <div style={{ whiteSpace: 'pre-wrap', color: themeTokens.textPrimary, fontSize: 13, lineHeight: 1.65 }}>{kbResult.answer}</div>
-            )}
-          </div>
-        ) : null}
-        {citations.length > 0 ? (
-          <div>
-            <div style={{ fontSize: 12, color: themeTokens.textSecondary, marginBottom: 6 }}>
-              引用来源 <span style={{ color: themeTokens.textSecondary }}>（次要信息，默认折叠）</span>
-            </div>
-            {citations.slice(0, 7).map((item, idx) => (
-              <div
-                key={`${item.path ?? 'source'}-${idx}`}
-                style={{ marginBottom: 6, padding: '6px 8px', borderRadius: 4, background: themeTokens.workspacePanelBackground, border: `1px solid ${themeTokens.inputBorder}` }}
-              >
-                <div style={{ fontSize: 12, color: themeTokens.tabActiveBorder, marginBottom: 2 }} title={item.path || '未知来源'}>
-                  {item.path ? (
-                    <Button
-                      themeTokens={themeTokens}
-                      type="button"
-                      onClick={() => onOpenKnowledgeDoc?.(item.path ?? '')}
-                      variant="text"
-                      size="sm"
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: themeTokens.tabActiveBorder,
-                        padding: 0,
-                        fontSize: 12,
-                        textDecoration: 'underline',
-                        height: 'auto',
-                      }}
-                    >
-                      {getCitationLabel(item.path)}
-                    </Button>
-                  ) : (
-                    getCitationLabel(item.path)
-                  )}
-                  {typeof item.score === 'number' ? <span style={{ color: themeTokens.textSecondary, marginLeft: 6 }}>score={item.score.toFixed(3)}</span> : null}
-                </div>
-                <div style={{ color: themeTokens.textSecondary, fontSize: 12, lineHeight: 1.45 }}>{getCitationPreview(item.snippet)}</div>
-                {item.snippet ? (
-                  <details style={{ marginTop: 4 }}>
-                    <summary style={{ fontSize: 12, color: themeTokens.textSecondary, cursor: 'pointer', userSelect: 'none' }}>展开片段</summary>
-                    <div style={{ marginTop: 6 }}>
-                      <MarkdownRenderer markdown={item.snippet} themeTokens={themeTokens} />
-                    </div>
-                  </details>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </div>
-    );
-  }
   const weeklyReport = extractWeeklyReportResult(toolResults);
   const reportHtml = weeklyReport?.reportHtml;
   const reportWiki = weeklyReport?.reportWiki ?? weeklyReport?.report;
@@ -1503,7 +1201,7 @@ function shouldShowToolProgressInFeedback(e: AgentToolProgressEvent): boolean {
   );
 }
 
-export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledgeBase, onOpenCommandStats, onOpenMdToPdf, onOpenIntegrationTest, onOpenDomainEntry, onOpenGrafanaLogs, onOpenKnowledgeDoc, llmRuntimeMode, agentChatLlmBody, themeTokens }: ChatPanelProps) {
+export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenCommandStats, onOpenMdToPdf, onOpenIntegrationTest, onOpenDomainEntry, onOpenGrafanaLogs, llmRuntimeMode, agentChatLlmBody, themeTokens }: ChatPanelProps) {
   const [input, setInput] = useState('');
   const [pendingImages, setPendingImages] = useState<ChatImageAttachment[]>([]);
   const [inputContextMenu, setInputContextMenu] = useState<{
@@ -1536,7 +1234,6 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
   const [showCompletion, setShowCompletion] = useState(false);
   const [tipMessage, setTipMessage] = useState('');
   const [liveTokenMetrics, setLiveTokenMetrics] = useState<LiveTokenMetrics | null>(null);
-  const [knowledgeRebuildProgress, setKnowledgeRebuildProgress] = useState<KnowledgeRebuildProgress | null>(null);
   const [projects, setProjects] = useState<ProjectInfo[]>([]);
   const chatModelOptions = useMemo(
     () => installedModels.filter((name) => isLikelyChatModelName(name)),
@@ -1964,15 +1661,6 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
       });
       addLog('已切换到内嵌终端（我的工作）');
     }
-    const openKbToolResult = data.toolResults?.find(
-      (t): t is { tool: string; result?: { openKnowledgeBaseManager?: boolean } } =>
-        (t as { tool?: string }).tool === 'open_knowledge_base_manager' &&
-        (t as { result?: { openKnowledgeBaseManager?: boolean } }).result?.openKnowledgeBaseManager === true
-    );
-    if (openKbToolResult) {
-      onOpenKnowledgeBase();
-      addLog('已打开私人知识库页签');
-    }
     const openStatsToolResult = data.toolResults?.find(
       (t): t is { tool: string; result?: { openCommandStats?: boolean } } =>
         (t as { tool?: string }).tool === 'open_command_stats' &&
@@ -2153,16 +1841,6 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
         await executeJenkinsDeployNovaPretest();
         return;
       }
-      if (spoken === '添加私人知识库') {
-        setLoading(false);
-        onOpenKnowledgeBase();
-        addLog('已打开私人知识库页签');
-        setMessages((prev) => [
-          ...prev,
-          { role: 'assistant', content: '已打开私人知识库页签，请选择目录并导入 Markdown 文档。' },
-        ]);
-        return;
-      }
       if (spoken === '统计常用指令') {
         setLoading(false);
         onOpenCommandStats();
@@ -2182,7 +1860,7 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
           {
             role: 'assistant',
             content:
-              '已打开 MD 生成 PDF 页签：选择或上传 .md 文件，点击「生成」即可在本机下载目录输出 GitLab 风格 PDF。',
+              '已打开 MD 生成 PDF 页签：选择/上传 .md 文件，或粘贴绝对路径；可调内容宽度（宽表更易读），点击「生成」即可在本机下载目录输出 GitLab 风格 PDF。',
           },
         ]);
         return;
@@ -2228,17 +1906,6 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
           },
         ]);
         return;
-      }
-      if (/清除私人知识库|清空私人知识库/.test(spoken)) {
-        const ok = window.confirm(
-          '确认清除私人知识库吗？将删除已导入文档，并清理已有知识库索引，且不可恢复。'
-        );
-        if (!ok) {
-          setLoading(false);
-          addLog('已取消清除私人知识库');
-          setMessages((prev) => [...prev, { role: 'assistant', content: '已取消清除私人知识库。' }]);
-          return;
-        }
       }
     }
     chatAbortRef.current?.abort();
@@ -2306,79 +1973,11 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
           }
           if (
             e.phase === 'start' &&
-            (e.tool === 'write_weekly_report' || e.tool === 'generate_weekly_team_summary' || e.tool === 'query_knowledge_base')
+            (e.tool === 'write_weekly_report' || e.tool === 'generate_weekly_team_summary')
           ) {
             toolStreamAccumRef.current = { thinking: '', content: '' };
             toolStreamVisibleRef.current = true;
             setToolStreamLive({ thinking: '', content: '' });
-          }
-          if (
-            e.phase === 'start' &&
-            (e.tool === 'rebuild_knowledge_base_index' || e.tool === 'incremental_rebuild_knowledge_base_index')
-          ) {
-            setKnowledgeRebuildProgress({
-              cacheTotal: 0,
-              preprocessDone: [],
-              vectorDone: [],
-            });
-          }
-          if (
-            e.phase === 'progress' &&
-            (e.tool === 'rebuild_knowledge_base_index' || e.tool === 'incremental_rebuild_knowledge_base_index')
-          ) {
-            const progressEvent = parseKbProgressEvent(e.message);
-            if (progressEvent) {
-              setKnowledgeRebuildProgress((prev) => {
-                const current = prev ?? { cacheTotal: 0, preprocessDone: [], vectorDone: [] };
-                if (progressEvent.stage === 'summary' && progressEvent.status === 'cache_total') {
-                  return { ...current, cacheTotal: progressEvent.count ?? 0 };
-                }
-                if (progressEvent.stage === 'preprocess') {
-                  if (progressEvent.status === 'start') {
-                    return { ...current, preprocessCurrent: progressEvent.doc };
-                  }
-                  if (progressEvent.status === 'done' || progressEvent.status === 'reused') {
-                    const existed = current.preprocessDone.find((item) => item.doc === progressEvent.doc);
-                    const nextDone = existed
-                      ? current.preprocessDone.map((item) =>
-                          item.doc === progressEvent.doc
-                            ? { doc: progressEvent.doc!, status: progressEvent.status as 'done' | 'reused' }
-                            : item
-                        )
-                      : [...current.preprocessDone, { doc: progressEvent.doc!, status: progressEvent.status as 'done' | 'reused' }];
-                    return { ...current, preprocessDone: nextDone, preprocessCurrent: undefined };
-                  }
-                }
-                if (progressEvent.stage === 'vector') {
-                  if (progressEvent.status === 'start') {
-                    return { ...current, vectorCurrent: progressEvent.doc };
-                  }
-                  if (progressEvent.status === 'done' && progressEvent.doc) {
-                    const doc = progressEvent.doc;
-                    const nextDone = current.vectorDone.includes(doc)
-                      ? current.vectorDone
-                      : [...current.vectorDone, doc];
-                    return { ...current, vectorDone: nextDone, vectorCurrent: undefined };
-                  }
-                }
-                return current;
-              });
-              return;
-            }
-          }
-          if (
-            e.phase === 'done' &&
-            (e.tool === 'rebuild_knowledge_base_index' || e.tool === 'incremental_rebuild_knowledge_base_index')
-          ) {
-            setKnowledgeRebuildProgress((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    preprocessCurrent: undefined,
-                    vectorCurrent: undefined,
-                  }
-                : prev
-            );
           }
           const line = formatToolProgressLogLine(e);
           if (line) addLog(line);
@@ -2531,7 +2130,6 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
           type="button"
           onClick={() => {
             setMessages([]);
-            setKnowledgeRebuildProgress(null);
             setToolProgressLines([]);
             setToolStreamLive(null);
             setStreamLive(null);
@@ -2563,7 +2161,13 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
         {messages.map((m, i) => (
           <div key={i} style={{ marginBottom: 12, color: themeTokens.textPrimary }}>
             <strong style={{ color: m.role === 'user' ? themeTokens.tabActiveBorder : themeTokens.accentButtonBackground }}>{m.role === 'user' ? 'You' : 'AI'}:</strong>{' '}
-            {m.content ? <LinkifiedText text={m.content} linkColor={themeTokens.tabActiveBorder} /> : null}
+            {m.content && resolveChatMessageFormat(m.role, m.content) === 'markdown' ? (
+              <div style={{ marginTop: 6 }}>
+                <MarkdownRenderer markdown={m.content} themeTokens={themeTokens} />
+              </div>
+            ) : m.content ? (
+              <LinkifiedText text={m.content} linkColor={themeTokens.tabActiveBorder} />
+            ) : null}
             {m.images && m.images.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: m.content ? 8 : 4 }}>
                 {m.images.map((img, idx) => (
@@ -2592,7 +2196,6 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
                 agentChatLlmBody,
               },
               themeTokens,
-              onOpenKnowledgeDoc,
               apiBase,
             )}
           </div>
@@ -2677,7 +2280,7 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
               fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
             }}
           >
-            <div style={{ fontSize: 12, color: themeTokens.textSecondary, marginBottom: 8, fontWeight: 600 }}>工具内流式输出（知识库 / 周报 / 组内总结）</div>
+            <div style={{ fontSize: 12, color: themeTokens.textSecondary, marginBottom: 8, fontWeight: 600 }}>工具内流式输出（周报 / 组内总结）</div>
             {toolStreamLive.thinking ? (
               <>
                 <div style={{ fontSize: 11, color: themeTokens.textSecondary, marginBottom: 4 }}>Thinking</div>
@@ -2750,112 +2353,6 @@ export function ChatPanel({ apiBase, addLog, onStartWorkEmbedded, onOpenKnowledg
                 {line}
               </div>
             ))}
-          </div>
-        )}
-        {knowledgeRebuildProgress && (
-          <div
-            style={{
-              marginBottom: 12,
-              padding: 10,
-              borderRadius: 8,
-              border: `1px solid ${themeTokens.inputBorder}`,
-              background: themeTokens.workspacePanelSubtleBackground,
-              maxHeight: 260,
-              overflow: 'auto',
-            }}
-          >
-            <div style={{ fontSize: 11, color: themeTokens.textSecondary, marginBottom: 8 }}>
-              知识库重建反馈（已处理 + 实时处理中）
-            </div>
-            <div style={{ fontSize: 12, color: themeTokens.textPrimary, marginBottom: 8 }}>
-              <strong>预处理文档：</strong>
-              <span style={{ color: themeTokens.textSecondary, marginLeft: 6 }}>历史已缓存 {knowledgeRebuildProgress.cacheTotal}</span>
-              <span style={{ color: themeTokens.textSecondary, marginLeft: 8 }}>
-                本次已处理 {knowledgeRebuildProgress.preprocessDone.filter((item) => item.status === 'done').length}
-              </span>
-              <span style={{ color: themeTokens.textSecondary, marginLeft: 8 }}>
-                本次复用 {knowledgeRebuildProgress.preprocessDone.filter((item) => item.status === 'reused').length}
-              </span>
-              {knowledgeRebuildProgress.preprocessCurrent ? (
-                <span style={{ color: themeTokens.statusSuccess, marginLeft: 8 }}>
-                  处理中：{knowledgeRebuildProgress.preprocessCurrent}
-                </span>
-              ) : null}
-            </div>
-            <div style={{ fontSize: 11, color: themeTokens.textSecondary, marginBottom: 6 }}>已处理列表（含实时处理中）</div>
-            {knowledgeRebuildProgress.preprocessDone.length > 0 || knowledgeRebuildProgress.preprocessCurrent ? (
-              <div
-                style={{
-                  fontSize: 12,
-                  color: themeTokens.textSecondary,
-                  marginBottom: 10,
-                  maxHeight: 120,
-                  overflow: 'auto',
-                  border: `1px solid ${themeTokens.inputBorder}`,
-                  borderRadius: 6,
-                  padding: 6,
-                  background: themeTokens.workspacePanelBackground,
-                }}
-              >
-                {knowledgeRebuildProgress.preprocessCurrent ? (
-                  <div
-                    key={`pre-current-${knowledgeRebuildProgress.preprocessCurrent}`}
-                    style={{ marginBottom: 4, wordBreak: 'break-all', color: themeTokens.statusSuccess }}
-                  >
-                    [处理中] {knowledgeRebuildProgress.preprocessCurrent}
-                  </div>
-                ) : null}
-                {knowledgeRebuildProgress.preprocessDone.map((item) => (
-                  <div key={`pre-${item.doc}`} style={{ marginBottom: 4, wordBreak: 'break-all' }}>
-                    {item.status === 'reused' ? '[复用] ' : '[已处理] '}
-                    {item.doc}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div style={{ fontSize: 12, color: themeTokens.textSecondary, marginBottom: 10 }}>暂无</div>
-            )}
-            <div style={{ fontSize: 12, color: themeTokens.textPrimary, marginBottom: 8 }}>
-              <strong>向量索引文档：</strong>
-              <span style={{ color: themeTokens.textSecondary, marginLeft: 6 }}>历史已缓存 {knowledgeRebuildProgress.cacheTotal}</span>
-              <span style={{ color: themeTokens.textSecondary, marginLeft: 8 }}>本次已完成 {knowledgeRebuildProgress.vectorDone.length}</span>
-              {knowledgeRebuildProgress.vectorCurrent ? (
-                <span style={{ color: themeTokens.statusSuccess, marginLeft: 8 }}>
-                  处理中：{knowledgeRebuildProgress.vectorCurrent}
-                </span>
-              ) : null}
-            </div>
-            <div style={{ fontSize: 11, color: themeTokens.textSecondary, marginBottom: 6 }}>已处理列表（含实时处理中）</div>
-            {knowledgeRebuildProgress.vectorDone.length > 0 || knowledgeRebuildProgress.vectorCurrent ? (
-              <div
-                style={{
-                  fontSize: 12,
-                  color: themeTokens.textSecondary,
-                  maxHeight: 120,
-                  overflow: 'auto',
-                  border: `1px solid ${themeTokens.inputBorder}`,
-                  borderRadius: 6,
-                  padding: 6,
-                  background: themeTokens.workspacePanelBackground,
-                }}
-              >
-                {knowledgeRebuildProgress.vectorCurrent ? (
-                  <div
-                    key={`vec-current-${knowledgeRebuildProgress.vectorCurrent}`}
-                    style={{ marginBottom: 4, wordBreak: 'break-all', color: themeTokens.statusSuccess }}
-                  >
-                    [处理中] {knowledgeRebuildProgress.vectorCurrent}
-                  </div>
-                ) : null}
-                {knowledgeRebuildProgress.vectorDone.map((doc) => (
-                  <div key={`vec-${doc}`} style={{ marginBottom: 4, wordBreak: 'break-all' }}>
-                    {doc}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div style={{ fontSize: 12, color: themeTokens.textSecondary }}>暂无</div>
-            )}
           </div>
         )}
         {loading && (

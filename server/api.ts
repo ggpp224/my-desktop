@@ -95,7 +95,6 @@ import {
   recordChatCommand,
   recordDeploy,
   recordDeployNovaPretest,
-  recordKnowledgeImport,
   recordMerge,
   recordOpenUrl,
   recordWorkflowEmbedded,
@@ -138,7 +137,6 @@ function abortAgentChat(): void {
 
 const COMMAND_HISTORY_MAX = 30;
 const COMMAND_HISTORY_FILE = path.resolve(process.cwd(), 'runtime', 'command-history.json');
-const PRIVATE_KB_BASE_DIR = path.resolve(process.cwd(), 'runtime', 'private-kb');
 
 type CommandHistoryStore = { items: string[] };
 
@@ -169,105 +167,7 @@ async function writeCommandHistory(items: string[]): Promise<void> {
   );
 }
 
-type KnowledgeImportFile = { path?: string; content?: string };
-
-function sanitizeRelativePath(input: string): string {
-  const normalized = input.replace(/\\/g, '/').trim();
-  const parts = normalized
-    .split('/')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .filter((part) => part !== '.' && part !== '..')
-    .map((part) => part.replace(/[^a-zA-Z0-9._-]/g, '_'));
-  return parts.join('/');
-}
-
-function resolveWorkspaceFilePath(inputPath: string): string {
-  const normalized = inputPath.replace(/\\/g, '/').trim();
-  if (!normalized) throw new Error('缺少 path');
-  if (path.isAbsolute(normalized)) throw new Error('不支持绝对路径');
-  if (normalized.includes('..')) throw new Error('路径不合法');
-  const abs = path.resolve(process.cwd(), normalized);
-  const cwd = process.cwd();
-  if (!abs.startsWith(cwd)) throw new Error('越界路径');
-  return abs;
-}
-
-function buildKnowledgeDocPathCandidates(inputPath: string): string[] {
-  const normalized = inputPath.replace(/\\/g, '/').trim().replace(/^\/+/, '');
-  const candidates = new Set<string>([normalized]);
-  const stripDocsPrefix = (p: string): string | null => {
-    if (p.startsWith('docs/')) return p.slice('docs/'.length);
-    if (p.startsWith('doc/')) return p.slice('doc/'.length);
-    return null;
-  };
-  const directStripped = stripDocsPrefix(normalized);
-  if (directStripped) candidates.add(directStripped);
-  const importMarker = '/import-';
-  const markerIdx = normalized.indexOf(importMarker);
-  if (markerIdx >= 0) {
-    const slashAfterImport = normalized.indexOf('/', markerIdx + importMarker.length);
-    if (slashAfterImport > 0) {
-      const prefix = normalized.slice(0, slashAfterImport + 1);
-      const rest = normalized.slice(slashAfterImport + 1);
-      const restStripped = stripDocsPrefix(rest);
-      if (restStripped) candidates.add(prefix + restStripped);
-    }
-  }
-  // AI 生成 By Peng.Guo：目录链接兜底，自动尝试常见文档入口文件
-  const snapshot = Array.from(candidates);
-  const indexNames = ['README.md', 'QUICK_START.md', 'USAGE.md', 'SUMMARY.md', 'index.md'];
-  for (const item of snapshot) {
-    const clean = item.replace(/\/+$/, '');
-    const hasExt = /\.[a-zA-Z0-9]+$/.test(clean);
-    if (!clean || hasExt) continue;
-    for (const indexName of indexNames) {
-      candidates.add(`${clean}/${indexName}`);
-    }
-  }
-  return Array.from(candidates);
-}
-
 app.get('/', (_req, res) => res.status(200).json({ ok: true, service: 'ai-dev-control-center' }));
-
-// AI 生成 By Peng.Guo：读取知识库引用来源文档全文，供 UI 新页签查看
-app.get('/knowledge-base/document', async (req, res) => {
-  try {
-    const relPath = String(req.query?.path ?? '').trim();
-    const pathCandidates = buildKnowledgeDocPathCandidates(relPath).map((item) => ({
-      rel: item,
-      abs: resolveWorkspaceFilePath(item),
-    }));
-    let resolved: { rel: string; abs: string } | null = null;
-    let stat: Awaited<ReturnType<typeof fs.stat>> | null = null;
-    for (const candidate of pathCandidates) {
-      try {
-        const nextStat = await fs.stat(candidate.abs);
-        if (!nextStat.isFile()) continue;
-        resolved = candidate;
-        stat = nextStat;
-        break;
-      } catch {
-        // try next candidate
-      }
-    }
-    if (!resolved || !stat) {
-      res.status(404).json({ success: false, error: `未找到文档：${relPath}` });
-      return;
-    }
-    const content = await fs.readFile(resolved.abs, 'utf8');
-    res.json({
-      success: true,
-      path: resolved.rel,
-      size: stat.size,
-      modifiedAt: new Date(stat.mtimeMs).toISOString(),
-      content,
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    res.status(400).json({ success: false, error: msg });
-  }
-});
 
 function parseAgentLlmFromBody(body: unknown): AgentLlmOptions | undefined {
   if (!body || typeof body !== 'object') return undefined;
@@ -477,46 +377,6 @@ app.post('/agent/history', async (req, res) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     res.status(500).json({ success: false, error: msg });
-  }
-});
-
-/** 私人知识库：导入目录中的 Markdown 文档（前端选择目录后传文件列表） */
-app.post('/knowledge-base/import', async (req, res) => {
-  const sourceNameRaw = String(req.body?.sourceName ?? '').trim() || 'import-latest';
-  const files = Array.isArray(req.body?.files) ? (req.body.files as KnowledgeImportFile[]) : [];
-  if (!files.length) {
-    res.status(400).json({ success: false, error: '缺少 files' });
-    return;
-  }
-  recordKnowledgeImport('POST /knowledge-base/import');
-  const sourceName = sourceNameRaw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'import-latest';
-  const targetRoot = path.join(PRIVATE_KB_BASE_DIR, sourceName);
-  let imported = 0;
-  try {
-    // AI 生成 By Peng.Guo：默认导入目录复用时先清理，避免旧文件残留影响增量判断
-    await fs.rm(targetRoot, { recursive: true, force: true });
-    await fs.mkdir(targetRoot, { recursive: true });
-    for (const file of files) {
-      const rawPath = String(file.path ?? '').trim();
-      const content = String(file.content ?? '');
-      if (!rawPath || !rawPath.toLowerCase().endsWith('.md')) continue;
-      const rel = sanitizeRelativePath(rawPath);
-      if (!rel || !rel.toLowerCase().endsWith('.md')) continue;
-      const abs = path.join(targetRoot, rel);
-      if (!abs.startsWith(targetRoot)) continue;
-      await fs.mkdir(path.dirname(abs), { recursive: true });
-      await fs.writeFile(abs, content, 'utf-8');
-      imported += 1;
-    }
-    res.json({
-      success: true,
-      imported,
-      sourceName,
-      targetDir: path.relative(process.cwd(), targetRoot).split(path.sep).join('/'),
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ success: false, error: msg, imported });
   }
 });
 
@@ -1216,7 +1076,7 @@ app.post('/tech-digest/refresh/stream', async (req, res) => {
 
 function parseStatsSourceParam(raw: string): CommandStatSource | undefined {
   const s = raw.trim() as CommandStatSource;
-  if (['chat', 'workflow', 'deploy', 'merge', 'browser', 'knowledge'].includes(s)) return s;
+  if (['chat', 'workflow', 'deploy', 'merge', 'browser'].includes(s)) return s;
   return undefined;
 }
 

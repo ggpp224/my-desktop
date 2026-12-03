@@ -15,8 +15,6 @@ type MarkdownRendererProps = {
   variant?: MarkdownRendererVariant;
 };
 
-const MARKDOWN_SYNTAX_REG = /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s|```)|\[[^\]]+\]\([^)]+\)|\|.+\|/m;
-
 /** 将榜单条目中断行缩进，修复旧缓存中描述段落顶格的问题 */
 function normalizeTechDigestMarkdown(markdown: string): string {
   const lines = markdown.split('\n');
@@ -58,9 +56,7 @@ function normalizeTechDigestMarkdown(markdown: string): string {
   return result.join('\n');
 }
 
-export function isLikelyMarkdown(text: string): boolean {
-  return MARKDOWN_SYNTAX_REG.test(text);
-}
+export { isLikelyMarkdown } from '../domain/chat/chatMessageFormat';
 
 function extractTextFromNode(node: React.ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node);

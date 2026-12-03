@@ -27,7 +27,7 @@ export function getHelpCommands(): HelpCommandItem[] {
     {
       section: '快速开始',
       command: 'md生成pdf',
-      description: '打开 MD 生成 PDF 页签：选择或上传 .md，在本机下载目录生成 GitLab 风格（含表格）的 PDF',
+      description: '打开 MD 生成 PDF 页签：选择/上传 .md 或粘贴绝对路径，可调内容宽度，在本机下载目录生成 GitLab 风格（含表格）的 PDF',
     },
     {
       section: '快速开始',
@@ -206,11 +206,6 @@ export function getHelpCommands(): HelpCommandItem[] {
       section: 'IDE 关闭',
       command: '关闭ws的nova / 关闭cursor的base / 关闭 WebStorm 的 scm',
       description: '关闭对应 IDE 中已打开项目窗口（WebStorm 菜单关闭，Cursor/VS Code 用 Cmd+W）',
-    },
-    {
-      section: '知识库',
-      command: '添加私人知识库 / 重建知识库索引 / 增量重建知识库索引 / 清除私人知识库',
-      description: '导入 Markdown 到私人知识库，并支持增量或全量重建与清理',
     },
     {
       section: '其他',

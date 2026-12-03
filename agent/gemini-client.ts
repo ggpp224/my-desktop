@@ -276,7 +276,7 @@ export async function testGeminiConnection(cfg: GeminiClientConfig): Promise<Gem
   });
 }
 
-// AI 生成 By Peng.Guo：纯文本流式生成（不含工具调用），供知识库回答阶段复用
+// AI 生成 By Peng.Guo：纯文本流式生成（不含工具调用），供周报等非 tools 流式复用
 export async function streamGeminiText(
   messages: ChatMessage[],
   cfg: GeminiClientConfig,
